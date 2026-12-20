@@ -1,4 +1,4 @@
-# Govee to MQTT (Revived): sixty-ninth pre-release
+# Govee to MQTT (Revived): seventieth pre-release
 
 Based on [wez/govee2mqtt](https://github.com/wez/govee2mqtt) `2026.03.25-ab9deb66`.
 
@@ -29,6 +29,52 @@ cannot recover by itself, and relies on being restarted.
 
 References such as `wez#739` are issues and pull requests in
 [wez/govee2mqtt](https://github.com/wez/govee2mqtt).
+
+## New since the sixty-ninth pre-release
+
+* **Keep scenes off the cloud: LAN Scenes Only.** A new setting, off by
+  default (`lan_scenes_only`, `GOVEE_LAN_SCENES_ONLY`). With it on, a scene of
+  Govee's library goes to a light that answers on the LAN over the LAN, and if
+  sending fails the command fails: it is not tried again through the cloud,
+  where a late copy can overwrite a newer scene. It includes Prefer LAN Scenes.
+  DIY scenes, snapshots, Music effects, a name that is not in the library and a
+  light that is not found on the LAN still use the cloud. The scene library
+  gets 15 seconds instead of 3 before the LAN is given up on. From smint86
+  (#60).
+* **Sunrise over the LAN.** With Prefer LAN Scenes or LAN Scenes Only on, the
+  built-in effects whose scene code is 0 (Sunrise on an H6871) are sent over
+  the LAN too, as they were skipped before. smint86 reports Sunrise plays
+  correctly that way on an H6871 (#60).
+* **A message when a scene has been applied.** After a scene is set, the
+  bridge publishes `{"scene": "<name>", "via": "lan"}` or `"via": "platform"`
+  on `gv2mqtt/<id>/scene-applied`, not retained. `platform` follows Govee
+  accepting the request; `lan` follows the light answering a status query sent
+  after the scene packet, and a light that does not answer gets no event. For
+  automations that wait for a scene to arrive. From smint86 (#59).
+* **A device that drops the IoT connection is left alone.** Two cloud-only
+  bulbs that Govee's account still lists, but that the account can no longer
+  write to, made AWS IoT close the connection every time they were asked for
+  their status, and the replies to the other devices asked at that moment were
+  lost, so lit bulbs showed as off for 15 minutes. A drop is now put down to
+  the devices asked in the three seconds before it: one alone is not asked over
+  IoT for six hours, and several are asked again at the next pass, one at a
+  time. The log names the device, and the FAQ says that `ignore_devices` ends
+  the question. Found by peas (#61).
+* **H60B0: Ripple Flow Rate.** A number, 0 to 100%, for how fast the Ripple
+  Light moves, over the LAN. The lamp does not report it, so Home Assistant
+  shows what was last set. From kaisengit (#62).
+* **H16B0: the 17 segments as part lights.** Experimental, disabled at first,
+  next to the Bar and the two rings that they make up. From kaisengit (#63).
+* **H16B0: the Vibrant effect.** Experimental. An entry in the effect list
+  paints the lamp with a blend of up to five colours, held by five lights,
+  Vibrant Color 1 to 5; the colours go back to the defaults when the bridge
+  restarts. From kaisengit (#64).
+
+**Not yet tried with this code:** the three H16B0 and H60B0 additions have run
+only on kaisengit's own branch, and kaisengit is away from the lamps for a few
+weeks. The scene event and Sunrise over the LAN have run only in smint86's
+build, on an H6871. The IoT fix has not met the two bulbs that showed the
+problem.
 
 ## New since the sixty-eighth pre-release
 

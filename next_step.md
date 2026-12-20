@@ -37,7 +37,19 @@ After 1.0, fixes are still released as soon as they are ready.
 
 ---
 
-## Status: sixty-ninth pre-release
+## Status: seventieth pre-release
+
+On 2026-12-20: `lan_scenes_only` and Sunrise (code 0) over the LAN (fork #60,
+smint86), the `scene-applied` event (fork #59, smint86), the IoT drop handling
+(`service/iot_drops.rs`, `State::note_iot_disconnect`; fork #61, peas), and
+kaisengit's pull requests 62 (ripple flow rate), 63 (H16B0 segments) and 64
+(Vibrant), all merged and untried by us. Fork #58 (H70D2 DIY scenes): Govee
+lists no NBM effects for that model, so nothing to fix; waiting for dadino's
+GTA test.
+
+---
+
+## Earlier status: sixty-ninth pre-release
 
 On 2026-12-18: a silent device's Status is republished once so that it reads
 Missing (`State::report_if_missing`, `Device::missing_report_due`; fork #57,

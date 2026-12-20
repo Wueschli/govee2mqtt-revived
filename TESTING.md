@@ -66,6 +66,16 @@ New in the fourth pre-release:
 | Any device | Open the web page, choose **Report a problem** | Whether the report loads, shows nothing private, and the GitHub page opens filled in |
 | Tap-to-Run shortcuts | Run one | Whether it still works |
 
+New in the seventieth pre-release:
+
+| You have | Try | Tell us |
+|---|---|---|
+| An H6871, or any LAN light, with Prefer LAN Scenes or LAN Scenes Only on | Pick Sunrise, then other scenes | Whether Sunrise plays, how fast, and whether any scene plays wrongly over the LAN |
+| An automation that waits for a scene | Subscribe to `gv2mqtt/<id>/scene-applied` and pick a scene | Whether `lan` or `platform` arrives, and when |
+| Cloud-only bulbs that Govee still lists but the account can no longer write to | Restart, then watch the log for "IoT disconnected" | Whether it drops once and names the bulb, and whether the other bulbs have a state within a minute |
+| An H60B0 | Set the Ripple Flow Rate number | Whether the Ripple Light speeds up and slows down |
+| An H16B0 | Enable a Segment light, and pick the Vibrant effect | Which segment lights up, and how the colours lie along the lamp |
+
 New in the sixty-ninth pre-release:
 
 | You have | Try | Tell us |

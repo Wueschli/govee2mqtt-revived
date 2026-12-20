@@ -1,5 +1,14 @@
 # Changelog
 
+## Seventieth pre-release
+
+- New setting LAN Scenes Only: library scenes never go through the cloud to a light on the LAN; Sunrise (scene code 0) now goes over the LAN with it or Prefer LAN Scenes
+- A message on gv2mqtt/<id>/scene-applied tells whether a scene arrived over the LAN or was accepted by Govee
+- A device that drops the AWS IoT connection when asked for its status is left alone for six hours, and the others are asked again
+- H60B0: Ripple Flow Rate number; H16B0: 17 experimental segment lights and the experimental Vibrant effect
+
+Details: https://github.com/fleshinachair/govee2mqtt-revived/blob/main/RELEASE_NOTES.md
+
 ## Sixty-ninth pre-release
 
 - A device that goes silent has its Status republished once, so it reads Missing instead of keeping its last value
