@@ -187,6 +187,21 @@ This error comes from Govee's Platform API when it encounters BLE-only
 devices with no Wi-Fi support. Please [file an issue](https://github.com/fleshinachair/govee2mqtt-revived/issues)
 with your device SKU so we can add it to the quirks database.
 
+## "IoT disconnected with reason REASON code 7" keeps repeating
+
+AWS IoT closes the connection of a client that publishes to a topic its policy
+does not allow, and Govee's account API can go on listing the topic of a device
+that the account can no longer write to, such as one in a house whose
+sharing has ended. Each time the bridge asks that device for its status, the
+connection drops and comes back a second or two later, and the replies of the
+other devices asked in the same moment are lost.
+
+The bridge now puts a drop down to the device asked just before it: it is not
+asked over IoT again for six hours, one line in the log names it, and the others
+are asked again soon, one at a time. To end the question for good, list the
+device in `ignore_devices` (`GOVEE_IGNORE_DEVICES`). Found by peas in
+[revived#61](https://github.com/fleshinachair/govee2mqtt-revived/issues/61).
+
 ## Why are there so many updates?
 
 On purpose. This fork exists to get fixes to people quickly, so each fix is

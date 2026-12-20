@@ -16,6 +16,7 @@ use crate::service::coordinator::Coordinator;
 use crate::service::device::{lan_scenes_wanted, Device, GroupLight};
 use crate::service::hass::{topic_safe_id, HassClient};
 use crate::service::iot::IotClient;
+use crate::service::iot_drops::{IotDrops, SUSPENDED_FOR};
 use crate::service::poll_backoff::PollBackoff;
 use crate::service::segment_batch::{plan_requests, SegmentRequest, SegmentWish};
 use crate::temperature::{TemperatureScale, TemperatureValue};
@@ -68,6 +69,9 @@ struct PendingSegment {
 #[derive(Default)]
 pub struct State {
     pending_segments: Mutex<HashMap<String, Vec<PendingSegment>>>,
+    /// Who was asked for a status when the IoT connection last dropped. Held
+    /// only for a moment at a time, never across an await.
+    iot_drops: std::sync::Mutex<IotDrops>,
     devices_by_id: Mutex<HashMap<String, Device>>,
     semaphore_by_id: Mutex<HashMap<String, Arc<Semaphore>>>,
     control_generation_by_id: Mutex<HashMap<String, u64>>,
@@ -417,6 +421,20 @@ impl State {
         let Some((iot, entry)) = self.iot_device(device).await else {
             return Ok(false);
         };
+        {
+            let mut drops = self.iot_drops();
+            let now = Instant::now();
+            if drops.is_suspended(&device.id, now) {
+                log::trace!("not asking {device} over IoT: it dropped the connection");
+                return Ok(false);
+            }
+            // It takes its turn later, and is not marked as polled
+            if drops.is_deferred(&device.id, now) {
+                return Ok(true);
+            }
+            // Before the request, so that a drop is not reported first
+            drops.asked(&device.id, now);
+        }
         let device_state = device.device_state();
         log::info!("requesting update via IoT MQTT {device} {device_state:?}");
         match iot
@@ -437,6 +455,49 @@ impl State {
                     .await
                     .set_last_polled();
                 Ok(true)
+            }
+        }
+    }
+
+    fn iot_drops(&self) -> std::sync::MutexGuard<'_, IotDrops> {
+        // A panic elsewhere must not stop the status polls
+        self.iot_drops
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The IoT connection has dropped. AWS IoT closes a client that publishes
+    /// outside its policy, and Govee's account API can go on listing a topic
+    /// that this account may no longer write to: asking that device for its
+    /// status then drops the connection at every poll round, and the replies
+    /// to the other devices asked at that moment are lost (revived#61). The
+    /// device asked right before is left alone for a while, and the others are
+    /// asked again soon.
+    pub async fn note_iot_disconnect(self: &Arc<Self>) {
+        let verdict = self.iot_drops().dropped(Instant::now());
+        if let Some(id) = &verdict.culprit {
+            let name = match self.device_by_id(id).await {
+                Some(device) => device.to_string(),
+                None => id.clone(),
+            };
+            log::warn!(
+                "The IoT connection dropped right after {name} was asked for its status. \
+                 It is not asked over IoT again for {} hours; Govee may no longer allow this \
+                 account to write to it. Listing it in GOVEE_IGNORE_DEVICES ends the question.",
+                SUSPENDED_FOR.as_secs() / 3600
+            );
+        }
+        if !verdict.unanswered.is_empty() {
+            log::info!(
+                "{} devices were asked for their status as the IoT connection dropped; \
+                 they are asked again, one at a time",
+                verdict.unanswered.len()
+            );
+        }
+        for id in &verdict.unanswered {
+            if let Some(device) = self.device_by_id(id).await {
+                // No longer counted as polled, so that the next pass asks again
+                self.device_mut(&device.sku, &device.id).await.last_polled = None;
             }
         }
     }
@@ -6149,5 +6210,43 @@ mod tests {
         .expect("the command may not be left waiting");
         assert!(result.is_err());
         assert!(state.pending_segments.lock().await.is_empty());
+    }
+
+    /// revived#61: the replies of the devices asked as the IoT connection
+    /// dropped are lost, so they must not count as polled
+    #[tokio::test]
+    async fn devices_asked_as_the_iot_connection_dropped_are_asked_again() {
+        const IDS: [&str; 2] = ["AA:BB:CC:DD:EE:FF:60:09", "AA:BB:CC:DD:EE:FF:60:0A"];
+        let state: StateHandle = Arc::new(State::new());
+        for id in IDS {
+            state.device_mut("H6009", id).await.set_last_polled();
+            state.iot_drops().asked(id, Instant::now());
+        }
+
+        state.note_iot_disconnect().await;
+
+        for id in IDS {
+            let device = state.device_by_id(id).await.unwrap();
+            assert!(device.last_polled.is_none(), "{id} is asked again");
+            // Nobody can be blamed yet
+            assert!(!state.iot_drops().is_suspended(id, Instant::now()));
+        }
+    }
+
+    /// revived#61: a device asked alone as the connection dropped is the one
+    /// that dropped it, and is left alone
+    #[tokio::test]
+    async fn a_device_asked_alone_as_the_iot_connection_dropped_is_left_alone() {
+        const ID: &str = "AA:BB:CC:DD:EE:FF:60:09";
+        let state: StateHandle = Arc::new(State::new());
+        state.device_mut("H6009", ID).await.set_last_polled();
+        state.iot_drops().asked(ID, Instant::now());
+
+        state.note_iot_disconnect().await;
+
+        assert!(state.iot_drops().is_suspended(ID, Instant::now()));
+        // It was not asked again, as it is not going to answer
+        let device = state.device_by_id(ID).await.unwrap();
+        assert!(device.last_polled.is_some());
     }
 }

@@ -967,6 +967,7 @@ async fn run_iot_subscriber(
             Event::Disconnected(reason) => {
                 connected.store(false, Ordering::Relaxed);
                 log::warn!("IoT disconnected with reason {reason}");
+                state.note_iot_disconnect().await;
             }
             Event::Connected(status) => {
                 connected.store(true, Ordering::Relaxed);
