@@ -172,6 +172,7 @@ To go back, stop this add-on and start the old one.
 * [Check out the FAQ](docs/FAQ.md)
 * [LAN API troubleshooting](docs/LAN.md)
 * [Music mode with custom palettes](docs/MUSIC_MODE.md)
+* [Finding out what a lamp understands over the LAN](docs/PROBING.md)
 
 ## Credits
 

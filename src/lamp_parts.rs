@@ -3,8 +3,7 @@
 //! The documented LAN API only controls a lamp as a whole, but it carries the
 //! packets that the Govee app sends over Bluetooth. Which of those a model
 //! accepts was found by kaisengit by trying them on their own H16B0, H60B0
-//! and H7025; see
-//! <https://github.com/kaisengit/govee2mqtt/blob/custom/docs/PROBING.md>.
+//! and H7025; `docs/PROBING.md` has the method and the packets.
 //! Add a model only once someone with that lamp has seen its packets work: a
 //! wrong one can leave a lamp dark.
 //!
