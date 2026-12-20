@@ -2717,6 +2717,36 @@ impl State {
         });
     }
 
+    /// Paints the lamp with the blend of its Vibrant colours, over LAN, and
+    /// records Vibrant as its effect. See `lamp_painting`.
+    pub async fn device_paint_vibrant(self: &Arc<Self>, device: &Device) -> anyhow::Result<()> {
+        // The colours may have changed since the caller read the device
+        let slots = match self.device_by_id(&device.id).await {
+            Some(current) => current.vibrant_slots(),
+            None => device.vibrant_slots(),
+        };
+        let lan_dev = device
+            .lan_device
+            .as_ref()
+            .with_context(|| format!("{device} is not reachable over LAN"))?;
+        let packets = crate::lamp_painting::vibrant_packets(&device.sku, &slots)
+            .with_context(|| format!("no painting for {device}: no colour is switched on"))?;
+        log::info!("Using LAN API to paint {device} with its Vibrant colours");
+        // A painting does not switch the lamp on
+        if device.device_state().is_some_and(|s| !s.on) {
+            self.device_power_on(device, true).await?;
+        }
+        let frames: Vec<String> = packets
+            .into_iter()
+            .flat_map(|packet| Base64HexBytes::with_bytes(packet).base64())
+            .collect();
+        lan_dev.send_real(frames).await?;
+        self.device_mut(&device.sku, &device.id)
+            .await
+            .set_active_scene(Some(crate::lamp_painting::VIBRANT_EFFECT));
+        Ok(())
+    }
+
     /// Sends a scene by whichever way this device takes it, and says which
     /// way that was
     async fn send_scene(
@@ -2725,6 +2755,14 @@ impl State {
         scene: &str,
         music_color: Option<DeviceColor>,
     ) -> anyhow::Result<ScenePath> {
+        // Not a scene of Govee's: the bridge paints the lamp itself
+        if scene == crate::lamp_painting::VIBRANT_EFFECT
+            && device.lan_device.is_some()
+            && crate::lamp_painting::can_paint(&device.sku)
+        {
+            self.device_paint_vibrant(device).await?;
+            return Ok(ScenePath::Lan);
+        }
         // TODO: some plumbing to maintain offline scene controls for preferred-LAN control
         if let Some(style) = device.lan_music_style(scene) {
             // Read fresh, as the Platform API path below does

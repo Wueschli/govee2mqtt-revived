@@ -24,6 +24,7 @@ use crate::hass_mqtt::sensor::{
     ENERGY_MONITORING_READINGS,
 };
 use crate::hass_mqtt::switch::{AutoStopSwitch, CapabilitySwitch};
+use crate::hass_mqtt::vibrant::VibrantColorLight;
 use crate::hass_mqtt::work_mode::ParsedWorkMode;
 use crate::hass_mqtt::zone_light::ZoneLight;
 use crate::platform_api::{
@@ -322,6 +323,11 @@ pub async fn enumerate_entities_for_device(
         }
         if crate::lamp_parts::ripple_flow_rate_packet(&d.sku, 0).is_some() {
             entities.add(RippleFlowRateNumber::new(d)?);
+        }
+        if crate::lamp_painting::can_paint(&d.sku) {
+            for slot in 0..crate::lamp_painting::VIBRANT_SLOTS {
+                entities.add(VibrantColorLight::for_device(d, state, slot)?);
+            }
         }
         // The gradient setting changes what the parts cover. Lamps with zone
         // switches already got theirs above.
@@ -968,6 +974,35 @@ mod test {
         assert_eq!(count("H60B0", true).await, 1);
         assert_eq!(count("H60B0", false).await, 0);
         assert_eq!(count("H16B0", true).await, 0);
+        assert_eq!(count("H7025", true).await, 0);
+    }
+
+    /// Only the H16B0 gets the colours of the Vibrant effect, over LAN
+    #[tokio::test]
+    async fn vibrant_colours_for_the_h16b0() {
+        let count = |sku: &'static str, lan: bool| async move {
+            let mut device = ServiceDevice::new(sku, DEVICE_ID);
+            if lan {
+                device.set_lan_device(crate::lan_api::LanDevice {
+                    ip: "127.0.0.1".parse().unwrap(),
+                    device: DEVICE_ID.to_string(),
+                    sku: sku.to_string(),
+                    ble_version_hard: String::new(),
+                    ble_version_soft: String::new(),
+                    wifi_version_hard: String::new(),
+                    wifi_version_soft: String::new(),
+                });
+            }
+            let entities = enumerate_for_device(&device).await;
+            let ids = entities.unique_ids();
+            ids.iter()
+                .filter(|id| id.contains("-vibrant-color-"))
+                .count()
+        };
+
+        assert_eq!(count("H16B0", true).await, 5);
+        assert_eq!(count("H16B0", false).await, 0);
+        assert_eq!(count("H60B0", true).await, 0);
         assert_eq!(count("H7025", true).await, 0);
     }
 
