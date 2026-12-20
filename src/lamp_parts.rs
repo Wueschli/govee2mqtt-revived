@@ -117,9 +117,9 @@ const H16B0: &[Part] = &[
         displaces: None,
         restores: None,
     },
-    // The 17 segments that the three parts above are made of: 1 to 8 on the
-    // bar, counted from its bottom, 9 to 12 on the upper ring, 13 to 17 on
-    // the lower ring
+    // The 17 segments that the three parts above are made of, numbered down
+    // the lamp: 1 to 8 on the bar, counted from its top, 9 to 12 on the upper
+    // ring below it, 13 to 17 on the lower ring
     section(1, "segment1", "Segment 1"),
     section(2, "segment2", "Segment 2"),
     section(3, "segment3", "Segment 3"),
@@ -141,11 +141,16 @@ const H16B0: &[Part] = &[
 
 /// One segment of the H16B0. Like a bulb of the H7025 it has no off switch
 /// of its own, but it takes a white.
+///
+/// The lamp counts the bar from its bottom (bit 0 is the lowest section);
+/// the numbers here run from the top, as the Vibrant colours do, so the bar's
+/// eight bits are taken in reverse.
 const fn section(number: u32, slug: &'static str, name: &'static str) -> Part {
+    let bit = if number <= 8 { 8 - number } else { number - 1 };
     Part {
         slug,
         name,
-        control: segments(1 << (number - 1), true),
+        control: segments(1 << bit, true),
         power: None,
         displaces: None,
         restores: None,
@@ -574,6 +579,17 @@ mod tests {
         assert_eq!(sum(9..=12), mask("upper"));
         assert_eq!(sum(13..=17), mask("lower"));
 
+        // Segment 1 is the top of the bar, which is the lamp's bit 7, and
+        // Segment 8 its bottom, bit 0. The rings keep the lamp's order.
+        assert_eq!(mask("segment1"), 0x000080);
+        assert_eq!(mask("segment2"), 0x000040);
+        assert_eq!(mask("segment7"), 0x000002);
+        assert_eq!(mask("segment8"), 0x000001);
+        assert_eq!(mask("segment9"), 0x000100);
+        assert_eq!(mask("segment12"), 0x000800);
+        assert_eq!(mask("segment13"), 0x001000);
+        assert_eq!(mask("segment17"), 0x010000);
+
         // No off switch: dimmed, then undimmed
         assert_eq!(
             send("H16B0", "segment17", PartCommand::default()),
@@ -604,10 +620,29 @@ mod tests {
             let [m0, m1, m2, _] = (1u32 << (n - 1)).to_le_bytes();
             table.push(("H7025", format!("bulb{n}"), [m0, m1, m2]));
         }
-        // The last segment of the H16B0 is in the third byte of the mask
-        for n in 1u32..=17 {
-            let [m0, m1, m2, _] = (1u32 << (n - 1)).to_le_bytes();
-            table.push(("H16B0", format!("segment{n}"), [m0, m1, m2]));
+        // The bar of the H16B0 from its top down, then the rings. The last
+        // segment is in the third byte of the mask.
+        let h16b0: [[u8; 3]; 17] = [
+            [0x80, 0x00, 0x00],
+            [0x40, 0x00, 0x00],
+            [0x20, 0x00, 0x00],
+            [0x10, 0x00, 0x00],
+            [0x08, 0x00, 0x00],
+            [0x04, 0x00, 0x00],
+            [0x02, 0x00, 0x00],
+            [0x01, 0x00, 0x00],
+            [0x00, 0x01, 0x00],
+            [0x00, 0x02, 0x00],
+            [0x00, 0x04, 0x00],
+            [0x00, 0x08, 0x00],
+            [0x00, 0x10, 0x00],
+            [0x00, 0x20, 0x00],
+            [0x00, 0x40, 0x00],
+            [0x00, 0x80, 0x00],
+            [0x00, 0x00, 0x01],
+        ];
+        for (n, mask) in (1..).zip(h16b0) {
+            table.push(("H16B0", format!("segment{n}"), mask));
         }
         for (sku, slug, [m0, m1, m2]) in table {
             let part = part(sku, &slug).unwrap();
