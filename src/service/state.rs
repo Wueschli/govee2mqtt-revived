@@ -2610,22 +2610,60 @@ impl State {
         if scene == NO_EFFECT {
             return self.device_end_effect(device).await;
         }
-        self.send_scene(device, scene, music_color).await?;
+        let path = self.send_scene(device, scene, music_color).await?;
         // A scene is not read back, so report it now rather than at the next
         // poll, which can be half a minute away
         if let Err(err) = self.notify_of_state_change(&device.id).await {
             log::warn!("Unable to report the new scene of {device}: {err:#}");
         }
+        self.announce_scene_applied(device, scene, path);
         Ok(())
     }
 
-    /// Sends a scene by whichever way this device takes it
+    /// Tells the broker that a scene has been applied, on
+    /// `gv2mqtt/<id>/scene-applied`, as `{"scene": name, "via": path}`.
+    /// Not retained. Over the Platform API it goes out once Govee has accepted
+    /// the request; over the LAN once the light has answered a status query
+    /// after the scene packet, so that it is the light that is vouching for it.
+    /// A light that does not answer gets no event.
+    ///
+    /// Runs in the background, as the device's permit is held by the caller.
+    fn announce_scene_applied(self: &Arc<Self>, device: &Device, scene: &str, path: ScenePath) {
+        let state = Arc::clone(self);
+        let device = device.clone();
+        let scene = scene.to_string();
+        tokio::spawn(async move {
+            if path == ScenePath::Lan {
+                let answered = match (state.get_lan_client().await, &device.lan_device) {
+                    (Some(client), Some(lan_dev)) => client.query_status(lan_dev).await.is_ok(),
+                    _ => false,
+                };
+                if !answered {
+                    log::debug!("{device} did not answer after scene {scene}: no event");
+                    return;
+                }
+            }
+            let Some(hass) = state.get_hass_client().await else {
+                return;
+            };
+            let topic = format!("gv2mqtt/{}/scene-applied", topic_safe_id(&device));
+            if let Err(err) = hass
+                .publish_obj(topic, scene_applied_event(&scene, path))
+                .await
+            {
+                log::warn!("Unable to report that scene {scene} was applied to {device}: {err:#}");
+            }
+        });
+    }
+
+    /// Sends a scene by whichever way this device takes it, and says which
+    /// way that was
     async fn send_scene(
         self: &Arc<Self>,
         device: &Device,
         scene: &str,
         music_color: Option<DeviceColor>,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<ScenePath> {
         // TODO: some plumbing to maintain offline scene controls for preferred-LAN control
         if let Some(style) = device.lan_music_style(scene) {
             // Read fresh, as the Platform API path below does
@@ -2641,7 +2679,7 @@ impl State {
                     self.device_mut(&device.sku, &device.id)
                         .await
                         .set_active_scene(Some(scene));
-                    return Ok(());
+                    return Ok(ScenePath::Lan);
                 }
                 Err(err) => {
                     log::info!("Not over LAN: {err:#}; using the Platform API for {device}");
@@ -2676,7 +2714,7 @@ impl State {
                                 self.device_mut(&device.sku, &device.id)
                                     .await
                                     .set_active_scene(Some(scene));
-                                return Ok(());
+                                return Ok(ScenePath::Lan);
                             }
                             Err(err) if lan_only => {
                                 return Err(err).with_context(|| {
@@ -2729,7 +2767,7 @@ impl State {
                     self.device_mut(&device.sku, &device.id)
                         .await
                         .set_active_scene(Some(scene));
-                    return Ok(());
+                    return Ok(ScenePath::Platform);
                 }
             }
         }
@@ -2740,7 +2778,7 @@ impl State {
             self.device_mut(&device.sku, &device.id)
                 .await
                 .set_active_scene(Some(scene));
-            return Ok(());
+            return Ok(ScenePath::Lan);
         }
 
         anyhow::bail!("Unable to set scene for {device}");
@@ -2983,6 +3021,27 @@ const LAN_SCENE_LOOKUP_LIMIT: Duration = Duration::from_secs(3);
 /// The same, where scenes are kept off the cloud (`GOVEE_LAN_SCENES_ONLY`): a
 /// lookup that gives up would send the scene to the cloud after all
 const LAN_ONLY_LOOKUP_LIMIT: Duration = Duration::from_secs(15);
+
+/// How a scene reached the light
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScenePath {
+    Lan,
+    Platform,
+}
+
+impl ScenePath {
+    fn label(self) -> &'static str {
+        match self {
+            ScenePath::Lan => "lan",
+            ScenePath::Platform => "platform",
+        }
+    }
+}
+
+/// The payload of `gv2mqtt/<id>/scene-applied`
+fn scene_applied_event(scene: &str, path: ScenePath) -> JsonValue {
+    serde_json::json!({"scene": scene, "via": path.label()})
+}
 
 /// The library effect to send over LAN for a scene name offered in Home
 /// Assistant. A Platform API name stands for the library effect with its
@@ -3262,6 +3321,19 @@ mod tests {
         // Another scene type, or a parameter, is not a built-in effect
         assert_eq!(code("Other", true), None);
         assert_eq!(code("With Parameter", true), None);
+    }
+
+    /// revived#59: what a listener on `scene-applied` receives
+    #[test]
+    fn the_scene_applied_event_names_the_scene_and_the_way_it_went() {
+        assert_eq!(
+            scene_applied_event("Sunrise", ScenePath::Lan),
+            serde_json::json!({"scene": "Sunrise", "via": "lan"})
+        );
+        assert_eq!(
+            scene_applied_event("Wave", ScenePath::Platform),
+            serde_json::json!({"scene": "Wave", "via": "platform"})
+        );
     }
 
     /// Over LAN, an offered name reaches the variant it stands for. The
