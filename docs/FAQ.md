@@ -112,9 +112,9 @@ you use one.
 * An H7025 bulb has no off switch: "off" dims it to 1%, and it stays dim until
   you switch that bulb on again. The same goes for a single segment of the
   H16B0.
-* The segments of the H16B0 are what its three parts are made of: 1 to 8 on
-  the Bar, counted from its bottom, 9 to 12 on the Upper Ring, 13 to 17 on
-  the Lower Ring. Use either
+* The segments of the H16B0 are what its three parts are made of, numbered
+  down the lamp like the Vibrant colours: 1 to 8 on the Bar, counted from its
+  top, 9 to 12 on the Upper Ring, 13 to 17 on the Lower Ring. Use either
   the parts or the segments; the lights of one do not follow changes made
   through the other.
 * The H60B0 does not light all three of its lights at once. Switching on the
