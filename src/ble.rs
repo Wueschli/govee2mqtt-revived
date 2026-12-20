@@ -348,6 +348,31 @@ impl PacketManager {
             background,
         ));
 
+        // The H6079's base and pillar lights are switched through the Platform
+        // API, which does not say what state they are in. The lamp reports
+        // both in `aa 41 <flags>` (fleshinachair/govee2mqtt-revived#65), and
+        // only this model is read this way: other models use `aa 41` for
+        // something else.
+        all_codecs.push(PacketCodec::new(
+            &["H6079"],
+            |_: &NotifyFloorLampLights| {
+                anyhow::bail!("NotifyFloorLampLights is a device report; no encoder")
+            },
+            |data| {
+                let (Some(&0xaa), Some(&0x41), Some(&flags)) =
+                    (data.first(), data.get(1), data.get(2))
+                else {
+                    anyhow::bail!("not an aa 41 report for NotifyFloorLampLights");
+                };
+                Ok(GoveeBlePacket::NotifyFloorLampLights(
+                    NotifyFloorLampLights {
+                        base: flags & FLOOR_LAMP_BASE_BIT != 0,
+                        pillar: flags & FLOOR_LAMP_PILLAR_BIT != 0,
+                    },
+                ))
+            },
+        ));
+
         // 3-zone fixtures (hardware-verified on H2800 FW BLE 1.00.21 / Wi-Fi
         // 1.01.14): zones 0=ambient, 1=wall_wash, 2=desk (`33 36 <zone> <on>`),
         // status (`aa 36 <ambient> <wall_wash> <desk>`), and color gradient
@@ -1366,6 +1391,20 @@ pub struct NotifyElementState {
     pub background: bool,
 }
 
+/// The base and pillar lights of the H6079 Floor Lamp Pro, as its status
+/// report `aa 41 <flags> ...` gives them: `0x20` is the base light and `0x40`
+/// the pillar light. Both are 0 while the lamp is off. Read from the reports
+/// of the lamp's own app (fleshinachair/govee2mqtt-revived#65): both on `fd`,
+/// base off `dd`, pillar off `bd`, lamp off `1d`.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct NotifyFloorLampLights {
+    pub base: bool,
+    pub pillar: bool,
+}
+
+const FLOOR_LAMP_BASE_BIT: u8 = 0x20;
+const FLOOR_LAMP_PILLAR_BIT: u8 = 0x40;
+
 /// Platform API instance name for color gradient blending.
 pub const GRADIENT_TOGGLE_INSTANCE: &str = "gradientToggle";
 
@@ -1987,6 +2026,7 @@ pub enum GoveeBlePacket {
     SetDevicePower(SetDevicePower),
     SetElementToggle(SetElementToggle),
     NotifyElementState(NotifyElementState),
+    NotifyFloorLampLights(NotifyFloorLampLights),
     NotifyZoneState(NotifyZoneState),
     SetGradientToggle(SetGradientToggle),
     NotifyGradientState(NotifyGradientState),
@@ -2628,6 +2668,32 @@ mod test {
                 })
             );
         }
+    }
+
+    /// fleshinachair/govee2mqtt-revived#65: the `aa 41` status frames of an
+    /// H6079, as its app switched the base and the pillar light
+    #[test]
+    fn h6079_reports_its_base_and_pillar_lights() {
+        let decode = |flags: u8| {
+            Base64HexBytes::with_bytes(vec![0xaa, 0x41, flags, 0x64, 0x64]).decode_for_sku("H6079")
+        };
+        let lights = |base, pillar| {
+            GoveeBlePacket::NotifyFloorLampLights(NotifyFloorLampLights { base, pillar })
+        };
+        assert_eq!(decode(0xfd), lights(true, true));
+        assert_eq!(decode(0xdd), lights(false, true));
+        assert_eq!(decode(0xbd), lights(true, false));
+        assert_eq!(decode(0x1d), lights(false, false));
+
+        // The frame of the log, checksum and all
+        let frame = Base64HexBytes::with_bytes(vec![0xaa, 0x41, 0xdd, 0x64, 0x64]);
+        assert_eq!(frame.as_bytes().last(), Some(&0x36));
+
+        // Another model's `aa 41` frame is not read this way
+        assert!(!matches!(
+            Base64HexBytes::with_bytes(vec![0xaa, 0x41, 0xfd, 0x64, 0x64]).decode_for_sku("H6072"),
+            GoveeBlePacket::NotifyFloorLampLights(_)
+        ));
     }
 
     /// The four H6099 frames of praxis88's list, with their checksums

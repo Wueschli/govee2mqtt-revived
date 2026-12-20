@@ -262,6 +262,8 @@ fn cached_toggle_state(device: &ServiceDevice, instance: &str) -> Option<bool> {
     match instance {
         "mainLightToggle" => device.element_state.map(|e| e.main),
         "backgroundLightToggle" => device.element_state.map(|e| e.background),
+        "baseLightToggle" => device.floor_lamp_lights.map(|l| l.base),
+        "pillarLightToggle" => device.floor_lamp_lights.map(|l| l.pillar),
         GRADIENT_TOGGLE_INSTANCE => device.gradient_state,
         "buttonIndicator" => device.hardware_settings.button_indicator.map(|cfg| cfg.on),
         "motionMode" => device.hardware_settings.radar_config.map(|cfg| cfg.enabled),

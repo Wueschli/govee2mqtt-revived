@@ -1,8 +1,8 @@
 use crate::ble::{
     ButtonIndicatorConfig, H2800RadarConfig, LightModeReport, NotifyElementState,
-    NotifyEnergyMonitoring, NotifyHumidifierNightlightParams, NotifyKettleBaseStatus,
-    NotifyKettleHeatingState, NotifyKettleKeepWarm, NotifyRiceCookerProgramParams,
-    NotifySegmentColors, NotifyZoneState, SegmentColor, ZoneToggle,
+    NotifyEnergyMonitoring, NotifyFloorLampLights, NotifyHumidifierNightlightParams,
+    NotifyKettleBaseStatus, NotifyKettleHeatingState, NotifyKettleKeepWarm,
+    NotifyRiceCookerProgramParams, NotifySegmentColors, NotifyZoneState, SegmentColor, ZoneToggle,
 };
 use crate::commands::serve::POLL_INTERVAL;
 use crate::lamp_painting::{VibrantSlot, DEFAULT_SLOTS, VIBRANT_SLOTS};
@@ -321,6 +321,8 @@ pub struct Device {
     /// Last reported main-panel / halo-ring state, for fixtures that
     /// have independently switchable elements
     pub element_state: Option<NotifyElementState>,
+    /// Last reported base and pillar lights of an H6079
+    pub floor_lamp_lights: Option<NotifyFloorLampLights>,
     /// Last reported or optimistically toggled 3-zone states (`aa 36`)
     pub zone_state: ZoneState,
     /// True once `zone_state` has been confirmed by an IoT `aa 36` report
@@ -736,6 +738,22 @@ impl Device {
 
     pub fn set_element_state(&mut self, params: NotifyElementState) {
         self.element_state.replace(params);
+    }
+
+    pub fn set_floor_lamp_lights(&mut self, lights: NotifyFloorLampLights) {
+        self.floor_lamp_lights.replace(lights);
+    }
+
+    /// Record a base or pillar toggle as sent. With no reported state there
+    /// is nothing to amend: the other light is unknown.
+    pub fn set_floor_lamp_toggle(&mut self, instance: &str, on: bool) {
+        if let Some(lights) = self.floor_lamp_lights.as_mut() {
+            match instance {
+                "baseLightToggle" => lights.base = on,
+                "pillarLightToggle" => lights.pillar = on,
+                _ => {}
+            }
+        }
     }
 
     /// Record a main/halo command as sent, so that a status packet arriving
@@ -2238,6 +2256,38 @@ mod test {
     /// A main/halo command updates the cached state at once, so a status
     /// packet that arrives before the `aa 30` report does not flip the
     /// switch back in Home Assistant.
+    /// fleshinachair/govee2mqtt-revived#65
+    #[test]
+    fn a_floor_lamp_toggle_amends_the_reported_state() {
+        let mut device = Device::new("H6079", "AA:BB:CC:DD:EE:FF:60:79");
+
+        // Nothing reported yet: the other light is unknown, so stay unknown
+        device.set_floor_lamp_toggle("baseLightToggle", false);
+        assert_eq!(device.floor_lamp_lights, None);
+
+        device.set_floor_lamp_lights(NotifyFloorLampLights {
+            base: true,
+            pillar: true,
+        });
+        device.set_floor_lamp_toggle("pillarLightToggle", false);
+        assert_eq!(
+            device.floor_lamp_lights,
+            Some(NotifyFloorLampLights {
+                base: true,
+                pillar: false
+            })
+        );
+        device.set_floor_lamp_toggle("baseLightToggle", false);
+        device.set_floor_lamp_toggle("mainLightToggle", true);
+        assert_eq!(
+            device.floor_lamp_lights,
+            Some(NotifyFloorLampLights {
+                base: false,
+                pillar: false
+            })
+        );
+    }
+
     #[test]
     fn element_toggle_amends_the_reported_state() {
         let mut device = Device::new("H1270", "AA:BB:CC:DD:EE:FF:12:70");
