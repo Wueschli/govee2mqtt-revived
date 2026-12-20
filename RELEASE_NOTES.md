@@ -1,4 +1,4 @@
-# Govee to MQTT (Revived): seventy-first pre-release
+# Govee to MQTT (Revived): seventy-second pre-release
 
 Based on [wez/govee2mqtt](https://github.com/wez/govee2mqtt) `2026.03.25-ab9deb66`.
 
@@ -29,6 +29,19 @@ cannot recover by itself, and relies on being restarted.
 
 References such as `wez#739` are issues and pull requests in
 [wez/govee2mqtt](https://github.com/wez/govee2mqtt).
+
+## New since the seventy-first pre-release
+
+* **H6079 Floor Lamp Pro: the base and pillar switches show their state.**
+  Govee's service does not say whether either light is on, so the two switches
+  stayed unknown. The lamp does tell Govee's cloud in its status report, and
+  the bridge now reads the base and the pillar light from it, so the switches
+  follow the lamp, including a change made in the Govee app. Only the H6079 is
+  read this way. Found from the logs of iskiselev (#65).
+* **FAQ: lamps on a network without internet.** One report of three H60A1
+  lamps that left their Wi-Fi when the network was blocked from the internet,
+  and stayed once port 80 was allowed out. Nothing changes in the bridge
+  (#68).
 
 ## New since the seventieth pre-release
 

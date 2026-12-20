@@ -37,7 +37,17 @@ After 1.0, fixes are still released as soon as they are ready.
 
 ---
 
-## Status: seventy-first pre-release
+## Status: seventy-second pre-release
+
+On 2026-12-20: the H6079 base and pillar switches read their state from the
+`aa 41 <flags>` status report (bit `0x20` base, `0x40` pillar; frames from
+iskiselev's debug log, fork #65), for the H6079 only; untried on the lamp. FAQ
+entry for the H60A1 that leaves a Wi-Fi network blocked from the internet (fork
+#68, baudneo).
+
+---
+
+## Earlier status: seventy-first pre-release
 
 On 2026-12-20: kaisengit's pull requests 66 (H16B0 bar segments numbered from
 the top) and 67 (`docs/PROBING.md` and the probe scripts in `scripts/`; their

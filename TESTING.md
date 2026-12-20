@@ -66,6 +66,12 @@ New in the fourth pre-release:
 | Any device | Open the web page, choose **Report a problem** | Whether the report loads, shows nothing private, and the GitHub page opens filled in |
 | Tap-to-Run shortcuts | Run one | Whether it still works |
 
+New in the seventy-second pre-release:
+
+| You have | Try | Tell us |
+|---|---|---|
+| An H6079 Floor Lamp Pro | Switch the base and the pillar light off and on in the Govee app, and from Home Assistant | Whether the two switches in Home Assistant follow within a few seconds, and whether any ends up wrong |
+
 New in the seventy-first pre-release:
 
 | You have | Try | Tell us |

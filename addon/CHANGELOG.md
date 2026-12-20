@@ -1,5 +1,12 @@
 # Changelog
 
+## Seventy-second pre-release
+
+- H6079 Floor Lamp Pro: the base and pillar switches follow the lamp's own status report, so they no longer stay unknown
+- FAQ: H60A1 lamps may leave a Wi-Fi network that is blocked from the internet
+
+Details: https://github.com/fleshinachair/govee2mqtt-revived/blob/main/RELEASE_NOTES.md
+
 ## Seventy-first pre-release
 
 - H16B0: the 17 experimental segment lights are numbered down the lamp, so the bar's segments 1 to 8 now count from its top
