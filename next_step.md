@@ -37,7 +37,18 @@ After 1.0, fixes are still released as soon as they are ready.
 
 ---
 
-## Status: seventieth pre-release
+## Status: seventy-first pre-release
+
+On 2026-12-20: kaisengit's pull requests 66 (H16B0 bar segments numbered from
+the top) and 67 (`docs/PROBING.md` and the probe scripts in `scripts/`; their
+skill file in `.claude/skills/` was left out, so that nothing from outside
+loads into our sessions on its own). kaisengit confirmed 62, 63 and 64 on their
+lamps (fork #44). Fork #65 (iskiselev, H6079 base and pillar toggles): Govee
+reports no state for them; asked for debug logs of the Govee app's toggles.
+
+---
+
+## Earlier status: seventieth pre-release
 
 On 2026-12-20: `lan_scenes_only` and Sunrise (code 0) over the LAN (fork #60,
 smint86), the `scene-applied` event (fork #59, smint86), the IoT drop handling

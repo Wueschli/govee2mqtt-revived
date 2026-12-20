@@ -1,4 +1,4 @@
-# Govee to MQTT (Revived): seventieth pre-release
+# Govee to MQTT (Revived): seventy-first pre-release
 
 Based on [wez/govee2mqtt](https://github.com/wez/govee2mqtt) `2026.03.25-ab9deb66`.
 
@@ -29,6 +29,24 @@ cannot recover by itself, and relies on being restarted.
 
 References such as `wez#739` are issues and pull requests in
 [wez/govee2mqtt](https://github.com/wez/govee2mqtt).
+
+## New since the seventieth pre-release
+
+* **H16B0: the bar's segments are numbered from the top.** Segment 1 was the
+  bottom of the bar while Vibrant Color 1 is its top, so the 17 segment lights
+  now run down the lamp: the bar from its top (1 to 8), then the upper ring,
+  then the lower ring. The rings are unchanged. The segment lights are
+  experimental and disabled at first; the eight on the bar are renamed, so
+  enable them again if you had. From kaisengit (#66).
+* **A guide to finding what a lamp understands.** `docs/PROBING.md`, with two
+  small Python scripts in `scripts/` that send one candidate packet at a time
+  to a lamp on the LAN and ask what it did. It is how the H16B0 and the
+  separate lights of the H60B0 were worked out, so that the same can be done
+  for other models. Nothing in the bridge changes. From kaisengit (#67).
+
+kaisengit has since tried the H60B0 Ripple Flow Rate, the H16B0 segment lights
+and the Vibrant effect of the previous pre-release on their lamps, and reports
+that all three work.
 
 ## New since the sixty-ninth pre-release
 

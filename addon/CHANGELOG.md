@@ -1,5 +1,12 @@
 # Changelog
 
+## Seventy-first pre-release
+
+- H16B0: the 17 experimental segment lights are numbered down the lamp, so the bar's segments 1 to 8 now count from its top
+- New guide, docs/PROBING.md, for finding which packets a lamp understands
+
+Details: https://github.com/fleshinachair/govee2mqtt-revived/blob/main/RELEASE_NOTES.md
+
 ## Seventieth pre-release
 
 - New setting LAN Scenes Only: library scenes never go through the cloud to a light on the LAN; Sunrise (scene code 0) now goes over the LAN with it or Prefer LAN Scenes

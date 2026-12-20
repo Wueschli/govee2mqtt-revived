@@ -66,6 +66,12 @@ New in the fourth pre-release:
 | Any device | Open the web page, choose **Report a problem** | Whether the report loads, shows nothing private, and the GitHub page opens filled in |
 | Tap-to-Run shortcuts | Run one | Whether it still works |
 
+New in the seventy-first pre-release:
+
+| You have | Try | Tell us |
+|---|---|---|
+| An H16B0 | Enable Segment 1 and switch it on in red | Whether the top of the bar lights, not the bottom |
+
 New in the seventieth pre-release:
 
 | You have | Try | Tell us |
