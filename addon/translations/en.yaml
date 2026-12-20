@@ -27,6 +27,14 @@ configuration:
       Set to true to send a light's scenes over the LAN first, even with an
       API key set, which can take seconds off each scene. Scenes that have no
       LAN form, such as DIY scenes, still go through Govee's cloud.
+  lan_scenes_only:
+    name: LAN Scenes Only
+    description: >-
+      Set to true to never send a scene from Govee's library through the cloud
+      to a light that is on the LAN: it goes over the LAN, and fails if that
+      does not work. This also turns on Prefer LAN Scenes, and lets the
+      built-in effects with scene code 0, such as Sunrise on an H6871, go over
+      the LAN. DIY scenes and Music effects still use Govee's cloud.
   disable_platform_mqtt:
     name: Disable Device Events
     description: >-

@@ -128,6 +128,24 @@ fn prefer_lan_scenes_setting(value: Option<&str>) -> bool {
     value.is_some_and(|value| crate::lan_api::truthy(value.trim()).unwrap_or(false))
 }
 
+/// Never send a scene that is in Govee's scene library through Govee's cloud
+/// to a light that is on the LAN: send it over the LAN, and fail if that does
+/// not work. Implies `GOVEE_PREFER_LAN_SCENES`. Off by default, as a cloud copy
+/// of a scene can arrive late and overwrite a newer one, but it is also what
+/// plays a scene the LAN could not.
+const LAN_SCENES_ONLY_ENV_VAR: &str = "GOVEE_LAN_SCENES_ONLY";
+
+fn lan_scenes_only() -> bool {
+    prefer_lan_scenes_setting(std::env::var(LAN_SCENES_ONLY_ENV_VAR).ok().as_deref())
+}
+
+/// Whether scenes are sent over the LAN before anything else, because of
+/// either setting. This is also when a built-in effect with scene code 0, such
+/// as Sunrise on an H6871, is sent over the LAN.
+pub fn lan_scenes_wanted() -> bool {
+    prefer_lan_scenes() || lan_scenes_only()
+}
+
 /// Models (such as H60A1) or device IDs, separated by commas, whose segments
 /// are to be sent over the LAN in the common RGBIC form, although the model
 /// is not known to take it. Off for every device not listed, which keeps
@@ -1048,7 +1066,18 @@ impl Device {
     /// sends. A scene that has no LAN form, such as a DIY scene or a
     /// snapshot, still goes to the Platform API.
     pub fn scene_goes_over_lan_first(&self, scene: &str) -> bool {
-        self.scene_goes_over_lan_first_with(scene, prefer_lan_scenes())
+        self.scene_goes_over_lan_first_with(scene, lan_scenes_wanted())
+    }
+
+    /// Whether a library scene that fails over the LAN is to fail, not go to
+    /// the Platform API: the setting is on, the light is on the LAN, and the
+    /// scene is not a `Music:` effect, which only the Platform API sends
+    pub fn scene_is_lan_only(&self, scene: &str) -> bool {
+        self.scene_is_lan_only_with(scene, lan_scenes_only())
+    }
+
+    fn scene_is_lan_only_with(&self, scene: &str, lan_only: bool) -> bool {
+        lan_only && self.lan_device.is_some() && !scene.starts_with("Music: ")
     }
 
     fn scene_goes_over_lan_first_with(&self, scene: &str, prefer_lan: bool) -> bool {
@@ -3192,6 +3221,20 @@ mod test {
         let mut h2800 = Device::new("H2800", "AA:BB:CC:DD:EE:FF:42:2A");
         h2800.set_lan_device(lan_device("H2800"));
         assert!(h2800.scene_goes_over_lan_first_with("Neon City", false));
+    }
+
+    /// revived#60: a scene may be kept off the cloud for a light on the LAN
+    #[test]
+    fn the_lan_scenes_only_setting_applies_to_a_light_on_the_lan_and_not_to_music() {
+        let mut other = Device::new("H6871", "AA:BB:CC:DD:EE:FF:42:2A");
+        // Not on the LAN: the cloud is the only way
+        assert!(!other.scene_is_lan_only_with("Sunrise", true));
+        other.set_lan_device(lan_device("H6871"));
+        assert!(other.scene_is_lan_only_with("Sunrise", true));
+        // Off, nothing changes
+        assert!(!other.scene_is_lan_only_with("Sunrise", false));
+        // Music styles carry settings that only the Platform API sends
+        assert!(!other.scene_is_lan_only_with("Music: Energic", true));
     }
 
     #[test]

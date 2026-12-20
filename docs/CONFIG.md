@@ -324,9 +324,31 @@ scenes there, where they apply at once and keep working while Govee's cloud is
 down. Scenes that have no LAN form, such as DIY scenes, snapshots and the
 `Music:` effects, still go through the cloud, and so does any scene that the
 LAN cannot send. Off by default, as a few scenes do not play right over the LAN
-on every model; if one does not, switch this off. The H2800 always sends its
+on every model; if one does not, switch this off. It also sends the built-in
+effects whose scene code is 0 over the LAN, such as Sunrise on an H6871. The H2800 always sends its
 scenes this way. From smint86's work on
 [wez/govee2mqtt#754](https://github.com/wez/govee2mqtt/pull/754).
+
+### Scenes over the LAN only
+
+|ENV|App Config|Default|Purpose|
+|---|----------|-------|-------|
+|`GOVEE_LAN_SCENES_ONLY=true`|`lan_scenes_only`|*(off)*|Never send a library scene to a light on the LAN through Govee's cloud|
+
+With this on, a scene from Govee's scene library goes to a light that answers on
+the LAN over the LAN, and if sending it fails the command fails: it is not
+tried again through the cloud. It includes the other setting, and also sends the
+built-in effects whose scene code is 0 over the LAN, such as Sunrise on an
+H6871 (the Sunset next to it has code 1 and went already). Everything the LAN
+has no form for still uses the cloud, as before: DIY scenes, snapshots, `Music:`
+effects, a scene name that is not in the library, and a light that is not found
+on the LAN. Off by default. A scene that arrives late through the cloud can
+replace a newer one that arrived over the LAN, and a cloud scene holds up the
+next command for that light. In exchange, a scene never plays on a light that
+cannot be reached over the LAN, and the bridge waits up to 15 seconds for the
+scene library, rather than 3, before giving up on the LAN. From smint86's work
+on [wez/govee2mqtt#754](https://github.com/wez/govee2mqtt/pull/754); tried by
+them on an H6871 only.
 
 ## Music Mode
 

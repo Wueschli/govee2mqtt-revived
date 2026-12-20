@@ -1557,6 +1557,16 @@ pub struct LightEffectEntry {
     pub speed_info: JsonValue,
 }
 
+impl LightEffectEntry {
+    /// A built-in effect of the light: scene type 0 and no parameters. Its
+    /// code is the effect itself, so code 0 is a real effect there (Sunrise on
+    /// the H6871, with Sunset as code 1), where elsewhere it means that the
+    /// entry has no code. From smint86's work on wez/govee2mqtt#754.
+    pub fn is_built_in_effect(&self) -> bool {
+        self.scene_type == 0 && self.scence_param.is_empty()
+    }
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(debug_assertions, serde(deny_unknown_fields))]

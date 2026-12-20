@@ -13,7 +13,7 @@ use crate::platform_api::{
 use crate::scene_speed::SceneSpeed;
 use crate::service::account_login::AccountLogin;
 use crate::service::coordinator::Coordinator;
-use crate::service::device::{Device, GroupLight};
+use crate::service::device::{lan_scenes_wanted, Device, GroupLight};
 use crate::service::hass::{topic_safe_id, HassClient};
 use crate::service::iot::IotClient;
 use crate::service::poll_backoff::PollBackoff;
@@ -2236,9 +2236,10 @@ impl State {
             .iter()
             .flat_map(|category| &category.scenes)
             .filter(|scene| {
-                lan_scene_effect(&library, for_sending, &scene.name).is_some_and(|effect| {
-                    SceneSpeed::of(&effect.scence_param, &effect.speed_info).is_some()
-                })
+                lan_scene_effect(&library, for_sending, &scene.name, lan_scenes_wanted())
+                    .is_some_and(|effect| {
+                        SceneSpeed::of(&effect.scence_param, &effect.speed_info).is_some()
+                    })
             })
             .map(|scene| scene.name.clone())
             .collect();
@@ -2403,7 +2404,7 @@ impl State {
             }
             _ => vec![],
         };
-        lan_scene_effect(&library, &platform_scenes, name)
+        lan_scene_effect(&library, &platform_scenes, name, lan_scenes_wanted())
             .cloned()
             .with_context(|| format!("scene {name} has no LAN form for {device}"))
     }
@@ -2650,22 +2651,44 @@ impl State {
 
         if device.scene_goes_over_lan_first(scene) {
             if let Some(lan_dev) = &device.lan_device {
-                let sent = tokio::time::timeout(
-                    LAN_SCENE_LOOKUP_LIMIT,
-                    self.send_scene_over_lan(device, lan_dev, scene),
-                )
-                .await
-                .unwrap_or_else(|_| {
-                    Err(anyhow::anyhow!(
-                        "the scene library took longer than {LAN_SCENE_LOOKUP_LIMIT:?}"
-                    ))
-                });
-                match sent {
-                    Ok(()) => {
-                        self.device_mut(&device.sku, &device.id)
-                            .await
-                            .set_active_scene(Some(scene));
-                        return Ok(());
+                // With scenes kept off the cloud, a scene of the library that
+                // fails over the LAN fails; only a scene that has no LAN form
+                // goes on to the Platform API. The library may itself be
+                // waiting on Govee's cloud, so it gets longer.
+                let lan_only = device.scene_is_lan_only(scene);
+                let limit = if lan_only {
+                    LAN_ONLY_LOOKUP_LIMIT
+                } else {
+                    LAN_SCENE_LOOKUP_LIMIT
+                };
+                let effect = tokio::time::timeout(limit, self.library_effect(device, scene))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(anyhow::anyhow!(
+                            "the scene library took longer than {limit:?}"
+                        ))
+                    });
+                match effect {
+                    Ok(effect) => {
+                        log::info!("Using LAN API to set {device} to scene {scene}");
+                        match lan_dev.set_scene_effect(scene, &effect).await {
+                            Ok(()) => {
+                                self.device_mut(&device.sku, &device.id)
+                                    .await
+                                    .set_active_scene(Some(scene));
+                                return Ok(());
+                            }
+                            Err(err) if lan_only => {
+                                return Err(err).with_context(|| {
+                                    format!("sending scene {scene} over the LAN to {device}")
+                                });
+                            }
+                            Err(err) => {
+                                log::info!(
+                                    "Not over LAN: {err:#}; using the Platform API for {device}"
+                                );
+                            }
+                        }
                     }
                     Err(err) => {
                         log::info!("Not over LAN: {err:#}; using the Platform API for {device}");
@@ -2957,6 +2980,10 @@ const FAILED_POLL_RETRY: chrono::Duration = chrono::Duration::seconds(300);
 /// before the Platform API takes over
 const LAN_SCENE_LOOKUP_LIMIT: Duration = Duration::from_secs(3);
 
+/// The same, where scenes are kept off the cloud (`GOVEE_LAN_SCENES_ONLY`): a
+/// lookup that gives up would send the scene to the cloud after all
+const LAN_ONLY_LOOKUP_LIMIT: Duration = Duration::from_secs(15);
+
 /// The library effect to send over LAN for a scene name offered in Home
 /// Assistant. A Platform API name stands for the library effect with its
 /// `paramId`, as in `index_scene_names_by_code`, so "Aurora-A" and
@@ -2965,13 +2992,20 @@ const LAN_SCENE_LOOKUP_LIMIT: Duration = Duration::from_secs(3);
 /// library's own scene names are the ones offered. Codes 0 and 100 are not
 /// sent, as `index_scene_names_by_code` never names them; where the variant
 /// has one, the first sendable effect of its scene is used instead.
+///
+/// With `built_in_code_zero`, a built-in effect (see
+/// [`LightEffectEntry::is_built_in_effect`]) with code 0 is sent too: it is a
+/// real effect on the H6871, but not known to be on every model, so this is
+/// only asked for where the user has chosen to have scenes sent over LAN.
 fn lan_scene_effect<'a>(
     library: &'a [LightEffectCategory],
     platform_scenes: &[DeviceCapability],
     name: &str,
+    built_in_code_zero: bool,
 ) -> Option<&'a LightEffectEntry> {
     let sendable = |effect: &LightEffectEntry| {
-        effect.scene_code != 0 && effect.scene_code != PLATFORM_API_SCENE_CODE
+        (effect.scene_code != 0 || (built_in_code_zero && effect.is_built_in_effect()))
+            && effect.scene_code != PLATFORM_API_SCENE_CODE
     };
     let effects = || {
         library
@@ -3196,6 +3230,40 @@ mod tests {
         }]
     }
 
+    /// revived#60: an H6871's Sunrise is a built-in effect with code 0 (and
+    /// Sunset code 1), and plays over LAN. Elsewhere code 0 means no code.
+    #[test]
+    fn a_built_in_effect_with_code_zero_is_sent_only_when_asked() {
+        let mut library = scene_library(&[
+            ("Sunrise", &[(1, 0)]),
+            ("Sunset", &[(2, 1)]),
+            ("Other", &[(3, 0)]),
+            ("With Parameter", &[(4, 0)]),
+        ]);
+        for scene in library.iter_mut().flat_map(|category| &mut category.scenes) {
+            for effect in &mut scene.light_effects {
+                // Built in: scene type 0 and no parameters
+                if scene.scene_name != "Other" {
+                    effect.scene_type = 0;
+                }
+                if scene.scene_name == "With Parameter" {
+                    effect.scence_param = "owABBQ==".to_string();
+                }
+            }
+        }
+        let code = |name, asked| {
+            lan_scene_effect(&library, &[], name, asked).map(|effect| effect.scene_code)
+        };
+
+        assert_eq!(code("Sunrise", false), None);
+        assert_eq!(code("Sunrise", true), Some(0));
+        assert_eq!(code("Sunset", false), Some(1));
+        assert_eq!(code("Sunset", true), Some(1));
+        // Another scene type, or a parameter, is not a built-in effect
+        assert_eq!(code("Other", true), None);
+        assert_eq!(code("With Parameter", true), None);
+    }
+
     /// Over LAN, an offered name reaches the variant it stands for. The
     /// codes and ids are an H2800's.
     #[test]
@@ -3228,7 +3296,7 @@ mod tests {
             .unwrap(),
         );
         let code = |platform: &[DeviceCapability], name| {
-            lan_scene_effect(&library, platform, name).map(|effect| effect.scene_code)
+            lan_scene_effect(&library, platform, name, false).map(|effect| effect.scene_code)
         };
 
         assert_eq!(code(&platform, "Neon City"), Some(33305));

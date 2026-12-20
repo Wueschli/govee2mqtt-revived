@@ -63,6 +63,7 @@ schema:
   offline_unavailable: "bool?"
   lan_offline_unavailable: "bool?"
   prefer_lan_scenes: "bool?"
+  lan_scenes_only: "bool?"
   disable_platform_mqtt: "bool?"
   ignore_devices: "str?"
   no_iot_control: "str?"
