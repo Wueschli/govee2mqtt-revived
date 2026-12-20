@@ -223,6 +223,21 @@ are asked again soon, one at a time. To end the question for good, list the
 device in `ignore_devices` (`GOVEE_IGNORE_DEVICES`). Found by peas in
 [revived#61](https://github.com/fleshinachair/govee2mqtt-revived/issues/61).
 
+## A lamp on a network without internet keeps dropping off (H60A1)
+
+One report so far (fleshinachair/govee2mqtt-revived#68): three H60A1 lamps, on
+a network of their own that is blocked from the internet, stopped answering
+after months. In the Govee app they would not stay connected to the Wi-Fi: the
+lamp tries a Govee server on port 80 (TCP), and when that fails it leaves the
+network. They stayed connected, and answered on the LAN, once that one network
+was allowed out to the internet.
+
+This is the lamp's own behaviour, not the bridge's: the bridge only talks to a
+lamp that is already on the network. If you block your lamps from the internet
+and they drop off, try allowing them out again, at least on port 80, and tell
+us whether it makes a difference and which firmware you have. Other models may
+do the same.
+
 ## Why are there so many updates?
 
 On purpose. This fork exists to get fixes to people quickly, so each fix is
