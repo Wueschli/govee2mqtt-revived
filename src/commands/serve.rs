@@ -89,6 +89,12 @@ async fn poll_single_device(state: &StateHandle, device: &Device) -> anyhow::Res
         }
     }
 
+    if device.reports_tank_water() {
+        if let Err(err) = state.poll_tank_water(device).await {
+            log::error!("while polling the tank of {device}: {err:#}");
+        }
+    }
+
     if device.supports_zone_toggles() || device.supports_hardware_settings() {
         if let Err(err) = state.poll_pt_real_status(device).await {
             log::error!("while polling ptReal status for {device}: {err:#}");

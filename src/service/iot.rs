@@ -727,6 +727,9 @@ fn merge_iot_packet(device: &mut Device, sku: &str, packet: &Packet) {
                 GoveeBlePacket::NotifyElementState(params) => {
                     device.set_element_state(params);
                 }
+                GoveeBlePacket::NotifyTankWater(tank) => {
+                    device.set_tank_water(tank);
+                }
                 GoveeBlePacket::NotifyFloorLampLights(lights) => {
                     device.set_floor_lamp_lights(lights);
                 }

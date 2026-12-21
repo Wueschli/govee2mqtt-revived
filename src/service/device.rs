@@ -2,7 +2,8 @@ use crate::ble::{
     ButtonIndicatorConfig, H2800RadarConfig, LightModeReport, NotifyElementState,
     NotifyEnergyMonitoring, NotifyFloorLampLights, NotifyHumidifierNightlightParams,
     NotifyKettleBaseStatus, NotifyKettleHeatingState, NotifyKettleKeepWarm,
-    NotifyRiceCookerProgramParams, NotifySegmentColors, NotifyZoneState, SegmentColor, ZoneToggle,
+    NotifyRiceCookerProgramParams, NotifySegmentColors, NotifyTankWater, NotifyZoneState,
+    SegmentColor, ZoneToggle,
 };
 use crate::commands::serve::POLL_INTERVAL;
 use crate::lamp_painting::{VibrantSlot, DEFAULT_SLOTS, VIBRANT_SLOTS};
@@ -346,6 +347,9 @@ pub struct Device {
     /// What a leak sensor's last event said
     pub water_detected: Option<bool>,
     pub kettle_base_status: Option<NotifyKettleBaseStatus>,
+    /// Whether an H7145's tank is empty, as its last status report said
+    pub tank_water: Option<NotifyTankWater>,
+    pub last_tank_water_poll: Option<DateTime<Utc>>,
     /// When the kettle was last seen going from off its base to on it.
     /// Only known once that transition has been observed while running.
     pub kettle_placed_on_base: Option<DateTime<Utc>>,
@@ -542,6 +546,9 @@ impl EnergyCounterState {
 
 const ENERGY_MONITORING_POLL_INTERVAL: chrono::Duration = chrono::Duration::seconds(60);
 const PT_REAL_STATUS_POLL_INTERVAL: chrono::Duration = chrono::Duration::seconds(300);
+/// Govee's service does not carry an H7145's tank report, so the device itself
+/// is asked this often
+const TANK_WATER_POLL_INTERVAL: chrono::Duration = chrono::Duration::seconds(60);
 /// How long a motion settings (`aa 47 01`) readback is trusted before a write
 /// from Home Assistant reads the frame again. A change made in the Govee app
 /// over Bluetooth never reaches the bridge, so this bounds how old a copy can
@@ -976,6 +983,26 @@ impl Device {
 
     pub fn set_target_humidity(&mut self, percent: u8) {
         self.target_humidity_percent.replace(percent);
+    }
+
+    pub fn set_tank_water(&mut self, tank: NotifyTankWater) {
+        self.tank_water.replace(tank);
+    }
+
+    /// An H7145 reports whether its tank is empty, but only when it is asked
+    pub fn reports_tank_water(&self) -> bool {
+        self.sku == "H7145"
+    }
+
+    pub fn tank_water_poll_due(&self) -> bool {
+        self.reports_tank_water()
+            && self
+                .last_tank_water_poll
+                .is_none_or(|last| Utc::now() - last >= TANK_WATER_POLL_INTERVAL)
+    }
+
+    pub fn set_last_tank_water_poll(&mut self) {
+        self.last_tank_water_poll.replace(Utc::now());
     }
 
     pub fn set_kettle_base_status(&mut self, status: NotifyKettleBaseStatus) {
@@ -2256,6 +2283,20 @@ mod test {
     /// A main/halo command updates the cached state at once, so a status
     /// packet that arrives before the `aa 30` report does not flip the
     /// switch back in Home Assistant.
+    /// fleshinachair/govee2mqtt-revived#69
+    #[test]
+    fn only_an_h7145_is_asked_for_its_tank() {
+        let mut device = Device::new("H7145", "AA:BB:CC:DD:EE:FF:71:45");
+        assert!(device.tank_water_poll_due());
+        device.set_last_tank_water_poll();
+        assert!(!device.tank_water_poll_due());
+        device.last_tank_water_poll = Some(Utc::now() - chrono::Duration::seconds(61));
+        assert!(device.tank_water_poll_due());
+
+        let humidifier = Device::new("H7160", "AA:BB:CC:DD:EE:FF:71:60");
+        assert!(!humidifier.tank_water_poll_due());
+    }
+
     /// fleshinachair/govee2mqtt-revived#65
     #[test]
     fn a_floor_lamp_toggle_amends_the_reported_state() {

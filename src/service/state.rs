@@ -546,6 +546,33 @@ impl State {
         Ok(())
     }
 
+    /// Ask an H7145 whether its tank is empty. Govee's service does not carry
+    /// the report, and the humidifier sends it only when asked or when it
+    /// changes, so it is asked once a minute over the account's connection.
+    pub async fn poll_tank_water(self: &Arc<Self>, device: &Device) -> anyhow::Result<()> {
+        if !device.tank_water_poll_due() {
+            return Ok(());
+        }
+        let Some((iot, entry)) = self.iot_device(device).await else {
+            return Ok(());
+        };
+        {
+            let mut drops = self.iot_drops();
+            let now = Instant::now();
+            if drops.is_suspended(&device.id, now) || drops.is_deferred(&device.id, now) {
+                return Ok(());
+            }
+            drops.asked(&device.id, now);
+        }
+        log::trace!("asking {device} for its tank over IoT");
+        self.device_mut(&device.sku, &device.id)
+            .await
+            .set_last_tank_water_poll();
+        iot.request_status_update(entry)
+            .await
+            .context("iot.request_status_update(tank water)")
+    }
+
     /// Ask an energy monitoring plug for its current readings, which
     /// need a much shorter poll interval than the on/off state.
     /// The replies also carry the on/off state, so while the plug

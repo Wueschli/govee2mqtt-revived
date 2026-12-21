@@ -235,6 +235,29 @@ impl PacketManager {
             0x00,
             status,
         ));
+        all_codecs.push(PacketCodec::new(
+            &["H7145"],
+            |_: &NotifyTankWater| anyhow::bail!("NotifyTankWater is a device report; no encoder"),
+            |data| {
+                let Ok(frame): Result<&[u8; 20], _> = data.try_into() else {
+                    anyhow::bail!("unexpected frame length for NotifyTankWater");
+                };
+                let [0xaa, 0x17, 0x00, flag @ (0 | 1), tail @ .., xor] = frame else {
+                    anyhow::bail!("unexpected bytes for NotifyTankWater");
+                };
+                anyhow::ensure!(
+                    tail.iter().all(|&b| b == 0),
+                    "unexpected trailing data for NotifyTankWater"
+                );
+                anyhow::ensure!(
+                    calculate_checksum(&frame[..19]) == *xor,
+                    "xor checksum mismatch for NotifyTankWater"
+                );
+                Ok(GoveeBlePacket::NotifyTankWater(NotifyTankWater {
+                    empty: *flag == 1,
+                }))
+            },
+        ));
         all_codecs.push(packet!(
             &["H7170", "H7171", "H7173"],
             NotifyKettleHeatingState,
@@ -923,6 +946,17 @@ impl ScenePrefixRules {
         }
         params
     }
+}
+
+/// Reported by the H7145 humidifier in the same `aa 17 00 <flag>` status frame
+/// that the kettles use, which Govee's service does not pass on. Seen on an
+/// H7145 across an empty and a refilled tank (fleshinachair/govee2mqtt-revived#69):
+/// `01` while the tank was empty and `00` once it held water again, also
+/// while the humidifier was off. Any other flag, or any other byte set in the
+/// frame, is not read, so that it cannot clear a warning by mistake.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct NotifyTankWater {
+    pub empty: bool,
 }
 
 /// Reported by the H717x kettles in the `aa 17 00 <status>` status frame.
@@ -2026,6 +2060,7 @@ pub enum GoveeBlePacket {
     SetDevicePower(SetDevicePower),
     SetElementToggle(SetElementToggle),
     NotifyElementState(NotifyElementState),
+    NotifyTankWater(NotifyTankWater),
     NotifyFloorLampLights(NotifyFloorLampLights),
     NotifyZoneState(NotifyZoneState),
     SetGradientToggle(SetGradientToggle),
@@ -2693,6 +2728,55 @@ mod test {
         assert!(!matches!(
             Base64HexBytes::with_bytes(vec![0xaa, 0x41, 0xfd, 0x64, 0x64]).decode_for_sku("H6072"),
             GoveeBlePacket::NotifyFloorLampLights(_)
+        ));
+    }
+
+    /// fleshinachair/govee2mqtt-revived#69: the `aa 17 00` frames of an H7145
+    /// across an empty and a refilled tank
+    #[test]
+    fn h7145_reports_whether_its_tank_is_empty() {
+        let decode =
+            |sku: &str, bytes: Vec<u8>| Base64HexBytes::with_bytes(bytes).decode_for_sku(sku);
+        let tank = |empty| GoveeBlePacket::NotifyTankWater(NotifyTankWater { empty });
+
+        // The captured frames, checksums and all
+        assert_eq!(
+            Base64HexBytes::with_bytes(vec![0xaa, 0x17, 0x00, 0x01]).as_bytes()[19],
+            0xbc
+        );
+        assert_eq!(
+            Base64HexBytes::with_bytes(vec![0xaa, 0x17, 0x00, 0x00]).as_bytes()[19],
+            0xbd
+        );
+        assert_eq!(decode("H7145", vec![0xaa, 0x17, 0x00, 0x01]), tank(true));
+        assert_eq!(decode("H7145", vec![0xaa, 0x17, 0x00, 0x00]), tank(false));
+
+        // A flag that was never seen is not read, and neither is a frame with
+        // anything else set or a wrong checksum
+        for bytes in [
+            vec![0xaa, 0x17, 0x00, 0x02],
+            vec![0xaa, 0x17, 0x00, 0x20],
+            vec![0xaa, 0x17, 0x00, 0x00, 0x01],
+            vec![0xaa, 0x17, 0x01, 0x00],
+        ] {
+            assert!(!matches!(
+                decode("H7145", bytes),
+                GoveeBlePacket::NotifyTankWater(_)
+            ));
+        }
+        let mut corrupted = Base64HexBytes::with_bytes(vec![0xaa, 0x17, 0x00, 0x00])
+            .as_bytes()
+            .to_vec();
+        corrupted[19] ^= 1;
+        assert!(!matches!(
+            MGR.decode_for_sku("H7145", &corrupted),
+            GoveeBlePacket::NotifyTankWater(_)
+        ));
+
+        // A kettle's frame of the same shape means something else
+        assert!(!matches!(
+            decode("H7170", vec![0xaa, 0x17, 0x00, 0x01]),
+            GoveeBlePacket::NotifyTankWater(_)
         ));
     }
 

@@ -167,6 +167,67 @@ impl EntityInstance for KettleOutOfWater {
     }
 }
 
+/// On while an H7145 humidifier says that its tank is empty, off once it says
+/// that it holds water. Stays unknown until the first report.
+pub struct TankEmpty {
+    sensor: BinarySensorConfig,
+    device_id: String,
+    state: StateHandle,
+}
+
+impl TankEmpty {
+    pub fn new(device: &ServiceDevice, state: &StateHandle) -> Self {
+        let unique_id = format!("binary_sensor-{id}-tank-empty", id = topic_safe_id(device));
+
+        Self {
+            sensor: BinarySensorConfig {
+                base: EntityConfig {
+                    availability_topic: availability_topic(),
+                    name: Some("Tank Empty".to_string()),
+                    entity_category: None,
+                    origin: Origin::default(),
+                    device: Device::for_device(device),
+                    unique_id: unique_id.clone(),
+                    device_class: Some("problem"),
+                    icon: Some("mdi:water-alert-outline".to_string()),
+                },
+                state_topic: format!("gv2mqtt/binary_sensor/{unique_id}/state"),
+                payload_on: "ON",
+                payload_off: "OFF",
+            },
+            device_id: device.id.to_string(),
+            state: state.clone(),
+        }
+    }
+}
+
+#[async_trait]
+impl EntityInstance for TankEmpty {
+    async fn publish_config(&self, state: &StateHandle, client: &HassClient) -> anyhow::Result<()> {
+        self.sensor.publish(state, client).await
+    }
+
+    #[cfg(test)]
+    fn unique_id(&self) -> &str {
+        &self.sensor.base.unique_id
+    }
+
+    async fn notify_state(&self, client: &HassClient) -> anyhow::Result<()> {
+        let Some(device) = self.state.device_by_id(&self.device_id).await else {
+            log::warn!(
+                "Device {} not found in state, skipping notify",
+                self.device_id
+            );
+            return Ok(());
+        };
+
+        match device.tank_water {
+            Some(tank) => self.sensor.notify_state(client, tank.empty).await,
+            None => Ok(()),
+        }
+    }
+}
+
 /// On while an H717x kettle is sitting on its base, off once it is lifted.
 /// Like [KettleOutOfWater] it stays unknown until the first IoT status report.
 pub struct KettleOnBase {

@@ -1,5 +1,5 @@
 use crate::hass_mqtt::base::{Device, EntityConfig, Origin};
-use crate::hass_mqtt::binary_sensor::{KettleOnBase, KettleOutOfWater, LeakSensor};
+use crate::hass_mqtt::binary_sensor::{KettleOnBase, KettleOutOfWater, LeakSensor, TankEmpty};
 use crate::hass_mqtt::button::ButtonConfig;
 use crate::hass_mqtt::climate::{TargetTemperatureEntity, AUTO_STOP_FIELD};
 use crate::hass_mqtt::event::{reads_probes, EventConfig};
@@ -230,6 +230,11 @@ pub async fn enumerate_entities_for_device(
         DeviceType::Humidifier | DeviceType::Dehumidifier
     ) {
         entities.add(Humidifier::new(d, state).await?);
+    }
+
+    // The report comes over the account's cloud connection, so it needs the sign-in
+    if d.reports_tank_water() && d.undoc_device_info.is_some() {
+        entities.add(TankEmpty::new(d, state));
     }
 
     if matches!(d.sku.as_str(), "H7170" | "H7171" | "H7173") && d.undoc_device_info.is_some() {
