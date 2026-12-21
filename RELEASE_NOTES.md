@@ -1,4 +1,4 @@
-# Govee to MQTT (Revived): seventy-fourth pre-release
+# Govee to MQTT (Revived): seventy-fifth pre-release
 
 Based on [wez/govee2mqtt](https://github.com/wez/govee2mqtt) `2026.03.25-ab9deb66`.
 
@@ -29,6 +29,20 @@ cannot recover by itself, and relies on being restarted.
 
 References such as `wez#739` are issues and pull requests in
 [wez/govee2mqtt](https://github.com/wez/govee2mqtt).
+
+## New since the seventy-fourth pre-release
+
+* **H6079 Floor Lamp Pro: three fixes to its segments.** iskiselev tried the
+  last pre-release (#70): Off and On on a segment work, and:
+  * A segment that was switched off showed as on again for a few seconds,
+    until the lamp's own report arrived. The bridge now remembers what it has
+    just set.
+  * The lamp has 14 segments, but Govee's service says 16, so two lights that
+    did nothing were added and always showed as off. The H6079 now has 14. The
+    two lights already in Home Assistant become unavailable and can be deleted.
+  * With the lamp switched off, its segments showed as on. They now show as
+    off. Changing a segment's colour still switches the lamp on, which is how
+    Govee's service behaves.
 
 ## New since the seventy-third pre-release
 

@@ -37,7 +37,17 @@ After 1.0, fixes are still released as soon as they are ready.
 
 ---
 
-## Status: seventy-fourth pre-release
+## Status: seventy-fifth pre-release
+
+On 2026-12-21: three H6079 segment fixes after iskiselev's test of the 74th
+(fork #70): cloud segment commands are remembered (`assume_cloud_segments_*`),
+14 segments (quirk `segment_count_override`), segments read Off while the lamp
+is off. Off and On confirmed working by them. Fork #69 (evilpig): waiting for
+their tank to run empty.
+
+---
+
+## Earlier status: seventy-fourth pre-release
 
 On 2026-12-21: H6079 segments (fork #70, iskiselev): `aa a5` pages read for the
 H6079 like the H2800's, published on the segment lights, Off sends black and On

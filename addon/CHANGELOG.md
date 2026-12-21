@@ -1,5 +1,11 @@
 # Changelog
 
+## Seventy-fifth pre-release
+
+- H6079 Floor Lamp Pro: a segment switched off no longer shows as on again for a few seconds, the lamp has 14 segments instead of 16, and its segments show as off while the lamp is off
+
+Details: https://github.com/fleshinachair/govee2mqtt-revived/blob/main/RELEASE_NOTES.md
+
 ## Seventy-fourth pre-release
 
 - H6079 Floor Lamp Pro: segment lights read the lamp's own report, Off on a segment sends black and On on a black segment sets white
