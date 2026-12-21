@@ -591,9 +591,12 @@ impl PacketManager {
 
         // Per-segment colour status (`aa a5 <page> <4 x (brightness r g b)> <xor>`),
         // captured from an H2800. Page 1 holds positions 0-3, page 5 holds 16-19.
+        // The H6079 sends the same pages, four of them for its 14 segments, with
+        // `64 00 00 00` for a segment that is off
+        // (fleshinachair/govee2mqtt-revived#70).
         // The bridge never sends this frame, so there is no encoder.
         all_codecs.push(PacketCodec::new(
-            &["H2800"],
+            &["H2800", "H6079"],
             |_: &NotifySegmentColors| -> anyhow::Result<Vec<u8>> {
                 anyhow::bail!("NotifySegmentColors::encode is not implemented")
             },
@@ -2703,6 +2706,58 @@ mod test {
                 })
             );
         }
+    }
+
+    /// fleshinachair/govee2mqtt-revived#70: pages 1 and 4 of an H6079 with all
+    /// segments green, and then with the first one off
+    #[test]
+    fn h6079_reports_the_colours_of_its_segments() {
+        let page = |bytes: &[u8]| {
+            let mut frame = vec![0xaa, 0xa5];
+            frame.extend_from_slice(bytes);
+            Base64HexBytes::with_bytes(frame).decode_for_sku("H6079")
+        };
+        let green = SegmentColor {
+            brightness: 100,
+            r: 0,
+            g: 255,
+            b: 0,
+        };
+        let off = SegmentColor {
+            brightness: 100,
+            r: 0,
+            g: 0,
+            b: 0,
+        };
+        let GoveeBlePacket::NotifySegmentColors(first) = page(&[
+            0x01, 0x64, 0x00, 0x00, 0x00, 0x64, 0x00, 0xff, 0x00, 0x64, 0x00, 0xff, 0x00, 0x64,
+            0x00, 0xff, 0x00,
+        ]) else {
+            panic!("page 1 is not read");
+        };
+        assert_eq!(first.segments, [off, green, green, green]);
+        // The checksum of the log frame, so that the bytes are the ones sent
+        assert_eq!(
+            Base64HexBytes::with_bytes(vec![
+                0xaa, 0xa5, 0x01, 0x64, 0x00, 0x00, 0x00, 0x64, 0x00, 0xff, 0x00, 0x64, 0x00, 0xff,
+                0x00, 0x64, 0x00, 0xff, 0x00,
+            ])
+            .as_bytes()[19],
+            0xf1
+        );
+        // Page 4 has two segments; the rest of the frame is zeroes
+        let GoveeBlePacket::NotifySegmentColors(last) =
+            page(&[0x04, 0x64, 0x00, 0xff, 0x00, 0x64, 0x00, 0xff, 0x00])
+        else {
+            panic!("page 4 is not read");
+        };
+        assert_eq!(
+            last.positions()
+                .map(|(position, _)| position)
+                .collect::<Vec<_>>(),
+            [12, 13, 14, 15]
+        );
+        assert_eq!(last.segments[1], green);
     }
 
     /// fleshinachair/govee2mqtt-revived#65: the `aa 41` status frames of an

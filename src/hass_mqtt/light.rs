@@ -145,6 +145,22 @@ pub struct DeviceLight {
     light: LightConfig,
     device_id: String,
     state: StateHandle,
+    /// The segment this is, for a light that stands for one
+    segment: Option<u32>,
+}
+
+/// What Home Assistant is told about a segment that the lamp reported. Black
+/// is how the lamp's app switches a segment off.
+fn segment_light_state(color: crate::ble::SegmentColor) -> serde_json::Value {
+    if color.r == 0 && color.g == 0 && color.b == 0 {
+        return json!({"state": "OFF"});
+    }
+    json!({
+        "state": "ON",
+        "color_mode": "rgb",
+        "color": {"r": color.r, "g": color.g, "b": color.b},
+        "brightness": color.brightness,
+    })
 }
 
 #[async_trait]
@@ -160,6 +176,19 @@ impl EntityInstance for DeviceLight {
 
     async fn notify_state(&self, client: &HassClient) -> anyhow::Result<()> {
         if self.light.optimistic {
+            // Most segments only show what Home Assistant last asked for. A
+            // lamp that reports them lets a change made in its app show too.
+            if let Some(position) = self.segment {
+                if let Some(device) = self.state.device_by_id(&self.device_id).await {
+                    if device.reports_segment_colors_as_state() {
+                        if let Some(color) = device.segment_color(position) {
+                            return client
+                                .publish_obj(&self.light.state_topic, &segment_light_state(color))
+                                .await;
+                        }
+                    }
+                }
+            }
             return Ok(());
         }
 
@@ -342,12 +371,38 @@ impl DeviceLight {
             },
             device_id: device.id.to_string(),
             state: state.clone(),
+            segment,
         })
     }
 }
 
 #[cfg(test)]
 mod test {
+    /// fleshinachair/govee2mqtt-revived#70: black is a segment that is off
+    #[test]
+    fn a_reported_segment_is_on_unless_it_is_black() {
+        use crate::ble::SegmentColor;
+        let color = |r, g, b| SegmentColor {
+            brightness: 100,
+            r,
+            g,
+            b,
+        };
+        assert_eq!(
+            super::segment_light_state(color(0, 0, 0)),
+            serde_json::json!({"state": "OFF"})
+        );
+        assert_eq!(
+            super::segment_light_state(color(0, 255, 0)),
+            serde_json::json!({
+                "state": "ON",
+                "color_mode": "rgb",
+                "color": {"r": 0, "g": 255, "b": 0},
+                "brightness": 100,
+            })
+        );
+    }
+
     #[test]
     fn only_allowed_effects_are_offered() {
         let scenes = || {

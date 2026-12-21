@@ -747,6 +747,36 @@ impl Device {
         self.element_state.replace(params);
     }
 
+    /// Whether the lamp tells us the colour of each segment in its status
+    /// report, and its app switches a segment off by making it black
+    pub fn reports_segment_colors_as_state(&self) -> bool {
+        self.sku == "H6079"
+    }
+
+    /// The colour to send for a command to one segment of such a lamp.
+    /// `explicit` is the colour the command names. "Off" is black, and not
+    /// sent to a lamp that is off, as it could wake it. "On" without a colour
+    /// brings a segment that is black back as white.
+    pub fn segment_color_to_send(
+        &self,
+        segment: u32,
+        wants_on: bool,
+        explicit: Option<(u8, u8, u8)>,
+    ) -> Option<(u8, u8, u8)> {
+        if !self.reports_segment_colors_as_state() {
+            return explicit;
+        }
+        if !wants_on {
+            let lamp_is_on = self.device_state().is_some_and(|state| state.on);
+            return lamp_is_on.then_some((0, 0, 0));
+        }
+        explicit.or_else(|| {
+            self.segment_color(segment)
+                .filter(|color| color.r == 0 && color.g == 0 && color.b == 0)
+                .map(|_| (255, 255, 255))
+        })
+    }
+
     pub fn set_floor_lamp_lights(&mut self, lights: NotifyFloorLampLights) {
         self.floor_lamp_lights.replace(lights);
     }
@@ -2283,6 +2313,62 @@ mod test {
     /// A main/halo command updates the cached state at once, so a status
     /// packet that arrives before the `aa 30` report does not flip the
     /// switch back in Home Assistant.
+    /// fleshinachair/govee2mqtt-revived#70
+    #[test]
+    fn a_segment_of_an_h6079_is_switched_off_with_black_and_on_with_white() {
+        let page = |colors: [(u8, u8, u8); 4]| NotifySegmentColors {
+            page: 1,
+            segments: colors.map(|(r, g, b)| SegmentColor {
+                brightness: 100,
+                r,
+                g,
+                b,
+            }),
+        };
+        let lamp = |on| LanDeviceStatus {
+            on,
+            brightness: 100,
+            color: DeviceColor::default(),
+            color_temperature_kelvin: 0,
+            mode: None,
+        };
+        let green = (0, 255, 0);
+        let mut device = Device::new("H6079", "AA:BB:CC:DD:EE:FF:60:79");
+        device.set_segment_colors(&page([(0, 0, 0), green, green, green]));
+
+        // Off is black, but only while the lamp is on
+        assert_eq!(device.segment_color_to_send(1, false, None), None);
+        device.set_iot_device_status(lamp(true));
+        assert_eq!(
+            device.segment_color_to_send(1, false, None),
+            Some((0, 0, 0))
+        );
+
+        // On brings a black segment back as white, and leaves one that has a
+        // colour, or a colour that was asked for, alone
+        assert_eq!(
+            device.segment_color_to_send(0, true, None),
+            Some((255, 255, 255))
+        );
+        assert_eq!(device.segment_color_to_send(1, true, None), None);
+        assert_eq!(
+            device.segment_color_to_send(0, true, Some((255, 0, 0))),
+            Some((255, 0, 0))
+        );
+        // A segment not reported yet is left alone
+        assert_eq!(device.segment_color_to_send(9, true, None), None);
+
+        // Another model is not touched: off does nothing, as before
+        let mut other = Device::new("H6199", "AA:BB:CC:DD:EE:FF:61:99");
+        other.set_iot_device_status(lamp(true));
+        assert_eq!(other.segment_color_to_send(1, false, None), None);
+        assert_eq!(other.segment_color_to_send(1, true, None), None);
+        assert_eq!(
+            other.segment_color_to_send(1, true, Some((1, 2, 3))),
+            Some((1, 2, 3))
+        );
+    }
+
     /// fleshinachair/govee2mqtt-revived#69
     #[test]
     fn only_an_h7145_is_asked_for_its_tank() {

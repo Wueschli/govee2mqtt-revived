@@ -1657,8 +1657,12 @@ async fn mqtt_light_segment_command(
     // segments of the light, so that they can share a request. That wait has
     // to come before the device's turn to be controlled, which one command at a
     // time would hold up the rest.
-    if let Some(color) = &command.color {
-        if let Some(device) = state.resolve_device(&id).await {
+    let named_color = command.color.as_ref().map(|c| (c.r, c.g, c.b));
+    if let Some(device) = state.resolve_device(&id).await {
+        // A lamp whose app switches a segment off with black is switched off,
+        // and a black one on, the same way
+        let color = device.segment_color_to_send(segment, command.state != "OFF", named_color);
+        if let Some(rgb) = color {
             if device.sends_segments_through_cloud() {
                 log::info!("Command for {device} segment {segment}: {payload}");
                 return state
@@ -1666,7 +1670,7 @@ async fn mqtt_light_segment_command(
                         &device.id,
                         SegmentWish {
                             segment,
-                            rgb: (color.r, color.g, color.b),
+                            rgb,
                             brightness: command.brightness,
                         },
                     )
