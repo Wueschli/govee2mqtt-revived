@@ -229,14 +229,16 @@ One report so far (fleshinachair/govee2mqtt-revived#68): three H60A1 lamps, on
 a network of their own that is blocked from the internet, stopped answering
 after months. In the Govee app they would not stay connected to the Wi-Fi: the
 lamp tries a Govee server on port 80 (TCP), and when that fails it leaves the
-network. They stayed connected, and answered on the LAN, once that one network
-was allowed out to the internet.
+network.
 
 This is the lamp's own behaviour, not the bridge's: the bridge only talks to a
-lamp that is already on the network. If you block your lamps from the internet
-and they drop off, try allowing them out again, at least on port 80, and tell
-us whether it makes a difference and which firmware you have. Other models may
-do the same.
+lamp that is already on the network. What worked for the reporter: they moved
+the three lamps for a couple of hours to a network that let them reach
+api.govee.com on port 80 and Govee's cloud MQTT on port 8883, and then back to
+the blocked one, where the lamps went on working without talking to Govee. They
+do not know what the trigger was. If your lamps drop off a network that is
+blocked from the internet, try the same, and tell us whether it helps and which
+firmware you have. Other models may do the same.
 
 ## Why are there so many updates?
 
