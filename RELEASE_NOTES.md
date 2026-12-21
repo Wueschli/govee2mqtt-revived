@@ -1,4 +1,4 @@
-# Govee to MQTT (Revived): seventy-second pre-release
+# Govee to MQTT (Revived): seventy-third pre-release
 
 Based on [wez/govee2mqtt](https://github.com/wez/govee2mqtt) `2026.03.25-ab9deb66`.
 
@@ -29,6 +29,21 @@ cannot recover by itself, and relies on being restarted.
 
 References such as `wez#739` are issues and pull requests in
 [wez/govee2mqtt](https://github.com/wez/govee2mqtt).
+
+## New since the seventy-second pre-release
+
+* **H7145 humidifier: a Tank Empty sensor.** Govee's service does not pass on
+  the humidifier's water report, so there was no way to see that a tank had
+  been refilled, and the Out of Water event could be missed. The humidifier
+  itself says whether its tank is empty in a status report; the bridge now
+  asks it once a minute over the account's cloud connection and shows a Tank
+  Empty sensor that turns on when the tank is empty and off once it holds
+  water again, also while the humidifier is off. It needs the account sign-in,
+  and only the H7145 is asked. The packet is the one the kettles use. From
+  evilpig, who read it on their own humidifier and sent the packets (#69).
+  Untried by us on a humidifier.
+* **FAQ: the H60A1 on a network without internet.** The reporter's lamps
+  went on working on the blocked network after a couple of hours online (#68).
 
 ## New since the seventy-first pre-release
 

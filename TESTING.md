@@ -66,6 +66,12 @@ New in the fourth pre-release:
 | Any device | Open the web page, choose **Report a problem** | Whether the report loads, shows nothing private, and the GitHub page opens filled in |
 | Tap-to-Run shortcuts | Run one | Whether it still works |
 
+New in the seventy-third pre-release:
+
+| You have | Try | Tell us |
+|---|---|---|
+| An H7145 humidifier, with the Govee account signed in | Let the tank run dry, then refill it, with the humidifier on and with it off | Whether Tank Empty turns on, then off, and how long each took |
+
 New in the seventy-second pre-release:
 
 | You have | Try | Tell us |

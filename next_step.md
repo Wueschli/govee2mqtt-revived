@@ -37,7 +37,18 @@ After 1.0, fixes are still released as soon as they are ready.
 
 ---
 
-## Status: seventy-second pre-release
+## Status: seventy-third pre-release
+
+On 2026-12-21: the H7145 Tank Empty binary sensor from the `aa 17 00 <flag>`
+status frame (`01` empty, `00` water; `NotifyTankWater` in ble.rs, H7145 only),
+asked once a minute over IoT (`State::poll_tank_water`); fork #69, evilpig,
+packets from their attachments, untried by us. Their platform MQTT timeouts
+(mqtt.openapi.govee.com) are not ours to fix. FAQ for the H60A1 corrected with
+baudneo's result (fork #68, closed by them).
+
+---
+
+## Earlier status: seventy-second pre-release
 
 On 2026-12-20: the H6079 base and pillar switches read their state from the
 `aa 41 <flags>` status report (bit `0x20` base, `0x40` pillar; frames from

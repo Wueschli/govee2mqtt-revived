@@ -1,5 +1,12 @@
 # Changelog
 
+## Seventy-third pre-release
+
+- H7145 humidifier: a Tank Empty sensor from the humidifier's own status report, which is asked for once a minute over the account's cloud connection
+- FAQ: what worked for H60A1 lamps that left a network without internet
+
+Details: https://github.com/fleshinachair/govee2mqtt-revived/blob/main/RELEASE_NOTES.md
+
 ## Seventy-second pre-release
 
 - H6079 Floor Lamp Pro: the base and pillar switches follow the lamp's own status report, so they no longer stay unknown
