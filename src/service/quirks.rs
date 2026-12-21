@@ -719,7 +719,9 @@ fn load_quirks() -> HashMap<String, Quirk> {
         // tried. LAN is still used first where the lamp has it.
         Quirk::lan_api_capable_light("H6052", DESK).with_iot_api_support(false),
         Quirk::lan_api_capable_light("H6063", WALL_SCONCE),
-        Quirk::lan_api_capable_light("H6079", FLOOR_LAMP),
+        // fleshinachair/govee2mqtt-revived#70: the lamp has 14 segments, and
+        // reports them in four pages; the Platform API says 16
+        Quirk::lan_api_capable_light("H6079", FLOOR_LAMP).with_segment_count_override(14),
         // See H60B0: same power-on behaviour (revived#11)
         Quirk::lan_api_capable_light("H607C", FLOOR_LAMP)
             .with_color_temp_range(2200, 6500)

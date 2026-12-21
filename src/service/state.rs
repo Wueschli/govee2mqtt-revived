@@ -1975,6 +1975,16 @@ impl State {
             };
             match sent {
                 Ok(_) => {
+                    let mut canonical = self.device_mut(&device.sku, &device.id).await;
+                    match request {
+                        SegmentRequest::Colour { segments, rgb } => {
+                            canonical.assume_cloud_segments_rgb(segments, *rgb);
+                        }
+                        SegmentRequest::Brightness { segments, percent } => {
+                            canonical.assume_cloud_segments_brightness(segments, *percent);
+                        }
+                    }
+                    drop(canonical);
                     if matches!(request, SegmentRequest::Colour { .. }) {
                         recoloured.extend_from_slice(request.segments());
                     }

@@ -883,6 +883,25 @@ impl Device {
         }
     }
 
+    /// Records what a request to Govee's cloud set, for a lamp whose segments
+    /// are shown from what we know: its own report comes some seconds later,
+    /// and until then the older colours would be shown again
+    pub fn assume_cloud_segments_rgb(&mut self, segments: &[u32], (r, g, b): (u8, u8, u8)) {
+        if self.reports_segment_colors_as_state() {
+            for segment in segments {
+                self.assume_segment_rgb(*segment..segment.saturating_add(1), r, g, b);
+            }
+        }
+    }
+
+    pub fn assume_cloud_segments_brightness(&mut self, segments: &[u32], percent: u8) {
+        if self.reports_segment_colors_as_state() {
+            for segment in segments {
+                self.assume_segment_brightness(*segment..segment.saturating_add(1), percent);
+            }
+        }
+    }
+
     /// Records a colour the bridge set. A position not seen yet gets full brightness.
     pub fn assume_segment_rgb(&mut self, positions: std::ops::Range<u32>, r: u8, g: u8, b: u8) {
         self.update_segments(positions, |color| {
@@ -2313,6 +2332,41 @@ mod test {
     /// A main/halo command updates the cached state at once, so a status
     /// packet that arrives before the `aa 30` report does not flip the
     /// switch back in Home Assistant.
+    /// fleshinachair/govee2mqtt-revived#70: the older colours were shown again
+    /// until the lamp's own report came
+    #[test]
+    fn a_segment_set_through_the_cloud_is_remembered_for_an_h6079_only() {
+        let color = |r, g, b| SegmentColor {
+            brightness: 100,
+            r,
+            g,
+            b,
+        };
+        let mut device = Device::new("H6079", "AA:BB:CC:DD:EE:FF:60:79");
+        device.set_segment_colors(&NotifySegmentColors {
+            page: 1,
+            segments: [color(0, 255, 0); 4],
+        });
+        device.assume_cloud_segments_rgb(&[0, 2], (0, 0, 0));
+        assert_eq!(device.segment_color(0), Some(color(0, 0, 0)));
+        assert_eq!(device.segment_color(1), Some(color(0, 255, 0)));
+        assert_eq!(device.segment_color(2), Some(color(0, 0, 0)));
+        device.assume_cloud_segments_brightness(&[1], 40);
+        assert_eq!(
+            device.segment_color(1),
+            Some(SegmentColor {
+                brightness: 40,
+                r: 0,
+                g: 255,
+                b: 0
+            })
+        );
+
+        let mut other = Device::new("H6199", "AA:BB:CC:DD:EE:FF:61:99");
+        other.assume_cloud_segments_rgb(&[0], (1, 2, 3));
+        assert_eq!(other.segment_color(0), None);
+    }
+
     /// fleshinachair/govee2mqtt-revived#70
     #[test]
     fn a_segment_of_an_h6079_is_switched_off_with_black_and_on_with_white() {

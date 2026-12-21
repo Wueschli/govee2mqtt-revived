@@ -150,9 +150,10 @@ pub struct DeviceLight {
 }
 
 /// What Home Assistant is told about a segment that the lamp reported. Black
-/// is how the lamp's app switches a segment off.
-fn segment_light_state(color: crate::ble::SegmentColor) -> serde_json::Value {
-    if color.r == 0 && color.g == 0 && color.b == 0 {
+/// is how the lamp's app switches a segment off, and with the lamp off no
+/// segment is lit.
+fn segment_light_state(color: crate::ble::SegmentColor, lamp_is_on: bool) -> serde_json::Value {
+    if !lamp_is_on || (color.r == 0 && color.g == 0 && color.b == 0) {
         return json!({"state": "OFF"});
     }
     json!({
@@ -182,8 +183,12 @@ impl EntityInstance for DeviceLight {
                 if let Some(device) = self.state.device_by_id(&self.device_id).await {
                     if device.reports_segment_colors_as_state() {
                         if let Some(color) = device.segment_color(position) {
+                            let lamp_is_on = device.device_state().is_none_or(|state| state.on);
                             return client
-                                .publish_obj(&self.light.state_topic, &segment_light_state(color))
+                                .publish_obj(
+                                    &self.light.state_topic,
+                                    &segment_light_state(color, lamp_is_on),
+                                )
                                 .await;
                         }
                     }
@@ -389,11 +394,16 @@ mod test {
             b,
         };
         assert_eq!(
-            super::segment_light_state(color(0, 0, 0)),
+            super::segment_light_state(color(0, 0, 0), true),
+            serde_json::json!({"state": "OFF"})
+        );
+        // With the lamp off, no segment is lit, whatever it will show later
+        assert_eq!(
+            super::segment_light_state(color(0, 255, 0), false),
             serde_json::json!({"state": "OFF"})
         );
         assert_eq!(
-            super::segment_light_state(color(0, 255, 0)),
+            super::segment_light_state(color(0, 255, 0), true),
             serde_json::json!({
                 "state": "ON",
                 "color_mode": "rgb",
