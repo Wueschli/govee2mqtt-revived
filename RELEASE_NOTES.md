@@ -1,4 +1,4 @@
-# Govee to MQTT (Revived): seventy-third pre-release
+# Govee to MQTT (Revived): seventy-fourth pre-release
 
 Based on [wez/govee2mqtt](https://github.com/wez/govee2mqtt) `2026.03.25-ab9deb66`.
 
@@ -29,6 +29,17 @@ cannot recover by itself, and relies on being restarted.
 
 References such as `wez#739` are issues and pull requests in
 [wez/govee2mqtt](https://github.com/wez/govee2mqtt).
+
+## New since the seventy-third pre-release
+
+* **H6079 Floor Lamp Pro: its segments follow the lamp.** The lamp reports the
+  colour of each of its 14 segments in its status report, and the bridge now
+  reads it, so a segment changed in the Govee app shows in its Home Assistant
+  light. **Off** on a segment now sends black, which is how the Govee app
+  switches a segment off, and **On** on a segment that is black sets it to
+  white. Only the H6079 changes. Reading the segments follows the lamp's own
+  report; black through Govee's cloud service has not been tried on the lamp,
+  so tell us if Off does nothing. Found from the logs of iskiselev (#70).
 
 ## New since the seventy-second pre-release
 

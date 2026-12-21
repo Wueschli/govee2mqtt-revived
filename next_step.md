@@ -37,7 +37,16 @@ After 1.0, fixes are still released as soon as they are ready.
 
 ---
 
-## Status: seventy-third pre-release
+## Status: seventy-fourth pre-release
+
+On 2026-12-21: H6079 segments (fork #70, iskiselev): `aa a5` pages read for the
+H6079 like the H2800's, published on the segment lights, Off sends black and On
+on a black segment sends white (`Device::segment_color_to_send`; black through
+the Platform API untried). Reply on fork #69 (evilpig, H7145 tank) posted.
+
+---
+
+## Earlier status: seventy-third pre-release
 
 On 2026-12-21: the H7145 Tank Empty binary sensor from the `aa 17 00 <flag>`
 status frame (`01` empty, `00` water; `NotifyTankWater` in ble.rs, H7145 only),

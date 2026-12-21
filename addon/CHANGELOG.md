@@ -1,5 +1,11 @@
 # Changelog
 
+## Seventy-fourth pre-release
+
+- H6079 Floor Lamp Pro: segment lights read the lamp's own report, Off on a segment sends black and On on a black segment sets white
+
+Details: https://github.com/fleshinachair/govee2mqtt-revived/blob/main/RELEASE_NOTES.md
+
 ## Seventy-third pre-release
 
 - H7145 humidifier: a Tank Empty sensor from the humidifier's own status report, which is asked for once a minute over the account's cloud connection
