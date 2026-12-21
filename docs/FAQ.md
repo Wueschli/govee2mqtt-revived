@@ -227,6 +227,53 @@ are asked again soon, one at a time. To end the question for good, list the
 device in `ignore_devices` (`GOVEE_IGNORE_DEVICES`). Found by peas in
 [revived#61](https://github.com/fleshinachair/govee2mqtt-revived/issues/61).
 
+## How do I get a reminder when my H7145 humidifier is out of water?
+
+From the 73rd pre-release the H7145 has a **Tank Empty** sensor. It turns on
+when the tank is empty and off once it holds water again, also while the
+humidifier is off. The bridge asks the humidifier for it once a minute over
+your Govee account's connection, so it needs the account sign-in
+(fleshinachair/govee2mqtt-revived#69).
+
+evilpig, who found the packet and tested the sensor on a real humidifier,
+shares this automation. It shows a notification in Home Assistant when the tank
+runs dry and dismisses it after a refill. Create an automation, choose **Edit
+in YAML** and paste it. If your sensor has a different entity ID, replace
+`binary_sensor.humidifier_tank_empty` in both triggers.
+
+```yaml
+alias: Humidifier tank empty reminder
+description: Show a reminder when the tank runs dry and dismiss it after a refill.
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.humidifier_tank_empty
+    to: "on"
+    id: empty
+  - trigger: state
+    entity_id: binary_sensor.humidifier_tank_empty
+    to: "off"
+    id: refilled
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: empty
+        sequence:
+          - action: persistent_notification.create
+            data:
+              title: Humidifier out of water
+              message: Time to refill the humidifier.
+              notification_id: humidifier_tank_empty
+      - conditions:
+          - condition: trigger
+            id: refilled
+        sequence:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: humidifier_tank_empty
+mode: queued
+```
+
 ## A lamp on a network without internet keeps dropping off (H60A1)
 
 One report so far (fleshinachair/govee2mqtt-revived#68): three H60A1 lamps, on
