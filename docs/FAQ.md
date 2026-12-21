@@ -27,6 +27,10 @@ toggle, so one appears in the UI even though it has no effect.
 This is a Home Assistant limitation and cannot be removed from the light
 entity UI.
 
+An exception is the H6079 Floor Lamp Pro, whose app switches a segment off by
+making it black: there, Off sends black and On brings a black segment back as
+white, and the lamp's own report of its segments keeps the lights up to date.
+
 ## Why is my control over a Segment limited?
 
 Govee2MQTT passes your control requests directly to the Govee device.
